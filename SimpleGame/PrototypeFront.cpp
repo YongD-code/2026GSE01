@@ -512,11 +512,15 @@ bool Prototype::GameUIClick(int x, int y)
         ClearInput();
         if (choice)
             ChooseChildDialogue(i == 0);
+        else if (storyArena && i == 0)
+            RetryArena();
+        else if (ShrineBattle() && i == 0)
+            RetryShrine();
         else if (garEngaged && i == 0)
             RetryGar();
         else if (cemeteryEngaged && i == 0)
             RetryCemetery();
-        else if (i == 0 || cemeteryEngaged || garEngaged)
+        else if (i == 0 || cemeteryEngaged || garEngaged || storyArena || ShrineBattle())
             ProgressKey(true);
         else
             Key('r', true);

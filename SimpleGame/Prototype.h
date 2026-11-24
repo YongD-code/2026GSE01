@@ -48,12 +48,20 @@ class Prototype
         SealDiscovery,
         GarEntrance,
         GarEscort,
-        CityArrival
+        CityArrival,
+        ArenaEntrance,
+        ArenaVictory,
+        ShrineEntrance,
+        ShrineVictory,
+        GarVictory
     };
     StoryScene storyScene = StoryScene::None;
     float storySceneTime = 0;
     bool cemeteryEngaged = false;
     bool garEngaged = false;
+    int storyArena = 0;
+    WorldPoint arenaFocus = {};
+    bool shrineIntroShown = false;
     WorldPoint cemeteryBossPosition = CemeteryRoom::Boss();
     int dialoguePage = 0;
     bool pauseMenu = false, exitConfirm = false, exitRequested = false, skipExitSave = false;
@@ -219,6 +227,10 @@ class Prototype
 
     bool Blocked(WorldPoint p)
     {
+        if (StoryRoom::Barrier(p))
+        {
+            return true;
+        }
         if (garEngaged && GarCourt::Barrier(p))
         {
             return true;
@@ -314,6 +326,16 @@ class Prototype
             return;
         }
         if (InteractStoryEvent())
+        {
+            return;
+        }
+        if (levelOne.Capturable(player, true) >= 0 && levelOne.selectedTicket == 2 &&
+            levelOne.tickets[2] > 0)
+        {
+            levelOne.Capture(player, false, true);
+            return;
+        }
+        if (InteractArena())
         {
             return;
         }
@@ -495,6 +517,10 @@ class Prototype
             return;
         }
         if (UpdateGar(*quest))
+        {
+            return;
+        }
+        if (UpdateArena(*quest))
         {
             return;
         }
@@ -1268,6 +1294,16 @@ class Prototype
 
         if (key == 'r' && levelOne.Dead())
         {
+            if (storyArena)
+            {
+                RetryArena();
+                return;
+            }
+            if (ShrineBattle())
+            {
+                RetryShrine();
+                return;
+            }
             if (garEngaged)
             {
                 RetryGar();
@@ -1308,7 +1344,7 @@ class Prototype
             return;
         if (key == 't')
             levelOne.selectedTicket = (levelOne.selectedTicket + 1) % 3;
-        if (key == 'x')
+        if (key == 'x' && !controlling)
             levelOne.Capture(player, true);
         if (key == 'h')
             levelOne.UsePotion();
@@ -1405,6 +1441,14 @@ class Prototype
     void RetryGar();
     void BindGarCourt();
     void BindCityEntrance();
+    bool UpdateArena(const Chapter::Quest& quest);
+    bool InteractArena();
+    void EnterArena(const StoryRoom::Definition& room, bool combat);
+    void CompleteArena();
+    void RetryArena();
+    bool ShrineBattle() const;
+    void RetryShrine();
+    void BindStoryArenas();
     int DefeatedOrderGuards() const;
     bool CanCompareSaintSeal() const;
     void CompareSaintSeal();

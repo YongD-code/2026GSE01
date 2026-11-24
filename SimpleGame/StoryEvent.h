@@ -1,5 +1,6 @@
 #pragma once
 #include "World.h"
+#include <string>
 
 // The first authored encounter occupies a reserved clearing north of the story road.
 // Coordinates stay independent of quest row indices and serialized quest IDs.
@@ -117,3 +118,133 @@ inline bool Barrier(WorldPoint p)
     return Contains(p, 12) && !Contains(p, -12);
 }
 } // namespace GarCourt
+
+namespace StoryRoom
+{
+struct Definition
+{
+    int encounter, slot;
+    const char* quest;
+    const char* name;
+    const char* entrance;
+    const char* victory;
+    WorldPoint outside;
+};
+
+inline const std::array<Definition, World::BossRoomCount>& Rooms()
+{
+    static const std::array<Definition, World::BossRoomCount> rooms = {
+        {{9,
+          0,
+          "C102",
+          "순례자의 방황길",
+          "길을 잃은 순례자가 낡은 사당을 떠돌고 있다.",
+          "방황하던 순례자의 잔영이 남았다. F로 봉인하거나 길을 나서자.",
+          {1650, 0}},
+         {11,
+          1,
+          "C104",
+          "결박의 감금실",
+          "벽의 쇠사슬이 끊어지며 결박된 순례자가 일어난다.",
+          "결박의 힘이 풀렸다. 이제 수도원 외곽으로 나아갈 수 있다.",
+          {2080, 0}},
+         {2,
+          2,
+          "C105",
+          "수도원의 수호전당",
+          "수호자가 오래된 수도원의 출입을 막아선다.",
+          "수호자의 봉쇄가 풀렸다. 다음 안뜰로 갈 길이 열린다.",
+          {2240, 0}},
+         {10,
+          3,
+          "C106",
+          "기도의 안뜰",
+          "응답 없는 기도 속에서 희귀한 기도하는 손이 깨어난다.",
+          "희귀한 잔영이 남았다. 봉인권을 준비해 가까이서 포획할 수 있다.",
+          {2520, 0}},
+         {3,
+          4,
+          "C107",
+          "눈먼 수도사의 내전",
+          "눈을 봉한 수도사가 감춰진 힘을 감지한다.",
+          "수도사를 쓰러뜨렸다. 고급 봉인권으로 성자를 봉인할 준비를 하자.",
+          {2800, 0}},
+         {4,
+          5,
+          "C108",
+          "기도하지 않는 성자의 예배당",
+          "검은 종이 울리며 성자의 의식이 시작된다.",
+          "기도가 멎고 성자의 잔영이 드러났다. 고급 봉인권으로 포획할 수 있다.",
+          {3200, 0}},
+         {15,
+          6,
+          "C202",
+          "성흔회의 봉인진",
+          "성흔회 봉인사가 금빛 봉인진을 펼친다.",
+          "봉인사가 전투불능이 되었다. 밖에 남은 봉인 조각을 조사하자.",
+          {2095, 115}}}};
+    return rooms;
+}
+
+inline const Definition* ForEncounter(int id)
+{
+    for (const auto& room : Rooms())
+        if (room.encounter == id)
+            return &room;
+    return nullptr;
+}
+
+inline const Definition* ForQuest(const std::string& id)
+{
+    for (const auto& room : Rooms())
+        if (id == room.quest)
+            return &room;
+    return nullptr;
+}
+
+inline WorldObject Bounds(const Definition& room)
+{
+    return World::BossRoomBounds(room.slot);
+}
+
+inline bool Contains(const Definition& room, WorldPoint p, double margin = 0)
+{
+    const auto b = Bounds(room);
+    return p.x >= b.x - margin && p.x <= b.x + b.w + margin && p.y >= b.y - margin &&
+           p.y <= b.y + b.d + margin;
+}
+
+inline const Definition* At(WorldPoint p, double margin = 0)
+{
+    if (!World::BossRoomReserved(p, margin))
+        return nullptr;
+    for (const auto& room : Rooms())
+        if (Contains(room, p, margin))
+            return &room;
+    return nullptr;
+}
+
+inline bool Barrier(WorldPoint p)
+{
+    const auto* room = At(p, 12);
+    return room && !Contains(*room, p, -12);
+}
+
+inline WorldPoint Entry(const Definition& room)
+{
+    const auto b = Bounds(room);
+    return {b.x + b.w * .5, b.y + b.d - 82};
+}
+
+inline WorldPoint Boss(const Definition& room)
+{
+    const auto b = Bounds(room);
+    return {b.x + b.w * .5, b.y + 130};
+}
+
+inline WorldPoint Seal(const Definition& room)
+{
+    const auto b = Bounds(room);
+    return {b.x + 115, b.y + 190};
+}
+} // namespace StoryRoom

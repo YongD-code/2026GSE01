@@ -2,8 +2,9 @@
 bool CanSaveProgress() const
 {
     if (titleScreen || openingPlaying || storyScene != StoryScene::None || cemeteryEngaged ||
-        garEngaged || levelOne.Dead() || chapter.quests.empty() || levelOne.dodgeTime > 0 ||
-        levelOne.invulnerability > 0 || levelOne.orderSeal.remaining > 0 || !skillEffects.empty())
+        storyArena || garEngaged || levelOne.Dead() || chapter.quests.empty() ||
+        levelOne.dodgeTime > 0 || levelOne.invulnerability > 0 ||
+        levelOne.orderSeal.remaining > 0 || !skillEffects.empty())
     {
         return false;
     }
@@ -152,6 +153,76 @@ void RefreshSavedStoryDialogue()
     }
 }
 
+void UpgradeArenaSave(SaveGame::State& state)
+{
+    if (state.formatVersion >= 14)
+        return;
+    auto& level = state.level;
+    // Older road battles cannot be resumed at their old coordinates.
+    level.enemies.erase(std::remove_if(level.enemies.begin(),
+                                       level.enemies.end(),
+                                       [](const LevelOne::Enemy& enemy)
+                                       {
+                                           return StoryRoom::ForEncounter(enemy.boss) &&
+                                                  !enemy.weakened;
+                                       }),
+                        level.enemies.end());
+    for (auto& enemy : level.enemies)
+    {
+        if (enemy.weakened)
+        {
+            if (const auto* room = StoryRoom::ForEncounter(enemy.boss))
+            {
+                enemy.position = enemy.home = StoryRoom::Boss(*room);
+                enemy.trail.assign(1, enemy.home);
+                enemy.remnantTime = -1.f;
+            }
+        }
+    }
+    level.eaterSealReady = state.chapter.step > chapter.Index("P007_SEAL");
+    if (state.chapter.step > chapter.Index("P007"))
+        level.resolvedBosses.insert(StoryEncounter::EaterBoss);
+    if (state.chapter.step > chapter.Index("C108"))
+        level.resolvedBosses.insert(StoryEncounter::SaintBoss);
+    for (int id : {StoryEncounter::EaterBoss, StoryEncounter::SaintBoss})
+    {
+        if (!level.resolvedBosses.count(id))
+            continue;
+        const auto& definition = StoryEncounter::Get(id);
+        auto* remnant = level.ActiveStoryEnemy(id);
+        const bool owned = std::any_of(level.collection.begin(),
+                                       level.collection.end(),
+                                       [&definition](const LevelOne::SpiritInstance& member)
+                                       {
+                                           return member.species == definition.species;
+                                       });
+        if (!remnant && (owned || (id == StoryEncounter::SaintBoss && level.saintRemains > 0)))
+        {
+            level.finishedAdvancedRemnants |= StoryEncounter::AdvancedCaptureBit(id);
+            continue;
+        }
+        const WorldPoint at = id == StoryEncounter::EaterBoss
+                                  ? (level.eaterSealReady ? WorldPoint{CemeteryRoom::Seal().x - 95,
+                                                                       CemeteryRoom::Seal().y + 75}
+                                                          : CemeteryRoom::Boss())
+                                  : StoryRoom::Boss(*StoryRoom::ForEncounter(id));
+        if (!remnant)
+        {
+            remnant = level.EnsureAdvancedRemnant(id, at);
+        }
+        if (!remnant)
+            continue;
+        remnant->position = remnant->home = at;
+        remnant->trail.assign(1, at);
+        remnant->weakened = true;
+        remnant->remnantRarity = 4;
+        remnant->remnantTime = -1.f;
+        remnant->alerted = remnant->returning = false;
+        if (id == StoryEncounter::EaterBoss && level.eaterSealReady)
+            ++level.tickets[2];
+    }
+}
+
 bool LoadProgress(bool startup = false, int slot = 0)
 {
     if (slot == 0)
@@ -180,7 +251,7 @@ bool LoadProgress(bool startup = false, int slot = 0)
     restoredWorld.seed = state.seed;
     auto blocked = [&](WorldPoint p)
     {
-        if (restoredWorld.Blocked(p))
+        if (StoryRoom::Barrier(p) || restoredWorld.Blocked(p))
         {
             return true;
         }
@@ -266,6 +337,18 @@ bool LoadProgress(bool startup = false, int slot = 0)
             }
         }
     }
+    if (state.formatVersion < 14)
+    {
+        const auto outsideWall = [&](WorldPoint p)
+        {
+            return StoryRoom::Barrier(p) || blocked(p);
+        };
+        if (StoryRoom::Barrier(state.player))
+            state.player = Population::OpenPoint(state.player, outsideWall);
+        if (StoryRoom::Barrier(state.spirit))
+            state.spirit = Population::OpenPoint(state.spirit, outsideWall);
+        UpgradeArenaSave(state);
+    }
     const bool recallSavedCompanion =
         !state.controlling && !state.level.collection.empty() &&
         Distance(state.player, state.spirit) > CompanionRecallDistance;
@@ -294,7 +377,7 @@ bool LoadProgress(bool startup = false, int slot = 0)
     population.RepairPlacement(
         [this](WorldPoint p)
         {
-            return CemeteryRoom::Contains(p, 15) || Blocked(p);
+            return CemeteryRoom::Contains(p, 15) || World::BossRoomReserved(p, 15) || Blocked(p);
         });
     chapter = std::move(state.chapter);
     tutorials = state.tutorials;

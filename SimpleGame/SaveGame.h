@@ -15,7 +15,7 @@
 class SaveGame
 {
   public:
-    static constexpr int CurrentVersion = 13;
+    static constexpr int CurrentVersion = 14;
 
     struct State
     {
@@ -237,6 +237,10 @@ class SaveGame
         if (version >= 13)
         {
             a.Fields(l.garChoice, l.garRecords);
+        }
+        if (version >= 14)
+        {
+            a.Fields(l.eaterSealReady, l.finishedAdvancedRemnants);
         }
         std::string rng;
         if (!a.reading)
@@ -687,6 +691,16 @@ class SaveGame
         const int garChoice = authored.Index("C206");
         const int garRecords = authored.Index("C207");
         const bool garDown = l.resolvedBosses.count(StoryEncounter::Gar) != 0;
+        if (s.formatVersion >= 14 &&
+            (!Number(l.finishedAdvancedRemnants, 0, 3) ||
+             (l.eaterSealReady != (c.step > authored.Index("P007_SEAL"))) ||
+             ((l.finishedAdvancedRemnants & 1) &&
+              !l.resolvedBosses.count(StoryEncounter::EaterBoss)) ||
+             ((l.finishedAdvancedRemnants & 2) &&
+              !l.resolvedBosses.count(StoryEncounter::SaintBoss))))
+        {
+            return false;
+        }
         if (authored.quests.empty() || s.story != StoryHash(authored) || !s.tutorials.Valid() ||
             (l.discoveredSpecies & ~Bestiary::KnownSpecies) != 0 || !Point(s.player) ||
             !Point(s.spirit) || !Point(s.keeper) || !Number(s.messageTime, 0, 60) ||
@@ -786,6 +800,14 @@ class SaveGame
             }
             if (e.boss)
             {
+                if (s.formatVersion >= 14 && StoryEncounter::AdvancedCapture(e.boss) &&
+                    e.weakened &&
+                    ((l.finishedAdvancedRemnants & StoryEncounter::AdvancedCaptureBit(e.boss)) ||
+                     !l.resolvedBosses.count(e.boss) || e.remnantRarity != 4 ||
+                     (e.remnantTime != -1.f && e.remnantTime <= 0)))
+                {
+                    return false;
+                }
                 if ((!e.weakened && l.resolvedBosses.count(e.boss)) ||
                     (e.boss == StoryEncounter::OrderSealer && c.step < sealerFight) ||
                     e.boss == StoryEncounter::Gar ||
@@ -825,6 +847,24 @@ class SaveGame
             if (bell == l.enemies.end())
             {
                 return false;
+            }
+        }
+        if (s.formatVersion >= 14)
+        {
+            for (int id : {StoryEncounter::EaterBoss, StoryEncounter::SaintBoss})
+            {
+                const bool expected =
+                    l.resolvedBosses.count(id) &&
+                    !(l.finishedAdvancedRemnants & StoryEncounter::AdvancedCaptureBit(id));
+                const bool actual =
+                    std::any_of(l.enemies.begin(),
+                                l.enemies.end(),
+                                [id](const LevelOne::Enemy& e)
+                                {
+                                    return e.boss == id && e.weakened && e.health > 0;
+                                });
+                if (expected != actual)
+                    return false;
             }
         }
         for (const auto& item : l.loot)

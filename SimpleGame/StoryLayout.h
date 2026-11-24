@@ -7,7 +7,7 @@
 namespace StoryLayout
 {
 constexpr int NpcCount = 8;
-inline constexpr WorldPoint SaintSeal = {3095, 30};
+inline constexpr WorldPoint SaintSeal = {4215, -1510};
 inline constexpr WorldPoint ShrineGate = {1540, 145};
 inline constexpr WorldPoint ShrineBell = {1450, 225};
 inline constexpr WorldPoint ShrineGuard = {1580, 235};

@@ -8,6 +8,8 @@ bool Prototype::CemeteryCleared() const
 
 bool Prototype::StoryVisible(const StoryLayout::Site& site) const
 {
+    if (site.id == "gar_post" && storyScene == StoryScene::GarVictory)
+        return true;
     if ((site.id == "gar_index" && levelOne.garChoice == 2) ||
         (site.id == "gar_external" && levelOne.garChoice != 2) ||
         (site.id == "gar_after" && levelOne.garChoice == 2))
@@ -24,6 +26,22 @@ WorldPoint Prototype::StoryPosition(const StoryLayout::Site& site) const
 
 WorldPoint Prototype::StoryObjectivePosition(const Chapter::Quest& quest) const
 {
+    if (const auto* inside = StoryRoom::At(player))
+    {
+        if (quest.id != inside->quest || !storyArena)
+            return StoryRoom::Entry(*inside);
+    }
+    if (const auto* room = StoryRoom::ForQuest(quest.id))
+    {
+        if (storyArena == room->encounter)
+        {
+            for (const auto& enemy : levelOne.enemies)
+                if (enemy.boss == room->encounter && enemy.health > 0 && !enemy.weakened)
+                    return enemy.position;
+            return StoryRoom::Boss(*room);
+        }
+        return room->outside;
+    }
     if (quest.id == "C205")
     {
         if (garEngaged)
@@ -94,6 +112,20 @@ WorldPoint Prototype::StoryObjectivePosition(const Chapter::Quest& quest) const
 
 std::string Prototype::StoryObjectiveText(const Chapter::Quest& quest) const
 {
+    if (const auto* inside = StoryRoom::At(player))
+    {
+        if (quest.id != inside->quest || !storyArena)
+            return StoryEncounter::Get(inside->encounter).capturable
+                       ? "입구의 귀환문에서 F · 잔영 포획은 선택"
+                       : "입구의 귀환문에서 F로 다음 장소 이동";
+    }
+    if (const auto* room = StoryRoom::ForQuest(quest.id))
+    {
+        if (storyArena != room->encounter)
+            return std::string(room->name) + " 입구에서 F";
+        if (room->encounter != StoryEncounter::SaintBoss || !chapter.saintSealUnderstood)
+            return std::string(StoryEncounter::Get(room->encounter).name) + " 격파";
+    }
     if (quest.id == "C205")
         return garEngaged ? "가르 체력을 10%까지 낮추기" : "결투장 입구에서 F로 진입하기";
     if (quest.id == "C207")
@@ -247,14 +279,18 @@ bool Prototype::UpdateShrine(const Chapter::Quest& quest)
                             StoryLayout::ShrineGuard,
                             StoryLayout::ShrineGate,
                             blocked);
+        if (!shrineIntroShown && levelOne.ActiveStoryEnemy(StoryEncounter::BellWraith) &&
+            levelOne.ActiveStoryEnemy(StoryEncounter::ShrineGuard))
+        {
+            shrineIntroShown = true;
+            StartStoryScene(StoryScene::ShrineEntrance);
+            return true;
+        }
     }
     levelOne.RefreshShrineWeakness();
     if (ShrineProgress() == 4)
     {
-        AdvanceChapter();
-        Say("잔향의 선택",
-            "포획기사가 쓰러지고 종소리가 멎었다. 주령 가까이에서 F로 처분을 정하자.");
-        autoSaveTime = 30;
+        StartStoryScene(StoryScene::ShrineVictory);
     }
     return true;
 }
@@ -515,10 +551,7 @@ void Prototype::FinishGarDuel()
                                               }),
                                levelOne.projectiles.end());
     ClearInput();
-    AdvanceChapter();
-    Say("가르", "됐다. 널 실험자의 편이라고 단정할 수는 없겠군. 검을 내려놓겠다.");
-    dialoguePending = true;
-    autoSaveTime = 30;
+    StartStoryScene(StoryScene::GarVictory);
 }
 
 void Prototype::RetryGar()
@@ -554,6 +587,225 @@ void Prototype::RetryGar()
     dialoguePending = false;
     ClearInput();
     Say("결투장 입구", "F로 다시 도전하세요. 사용한 물약은 돌아오지 않습니다.");
+}
+
+bool Prototype::UpdateArena(const Chapter::Quest& quest)
+{
+    const auto* room = StoryRoom::ForQuest(quest.id);
+    if (!room)
+        return false;
+    chapter.rewardPending = false;
+    if (levelOne.resolvedBosses.count(room->encounter))
+    {
+        if (storyArena == room->encounter)
+            CompleteArena();
+        else
+        {
+            AdvanceChapter();
+            autoSaveTime = 30;
+        }
+        return true;
+    }
+    if (storyArena == room->encounter)
+    {
+        if (const auto* enemy = levelOne.ActiveStoryEnemy(room->encounter))
+            arenaFocus = enemy->position;
+    }
+    return true;
+}
+
+bool Prototype::InteractArena()
+{
+    if (controlling)
+        return false;
+    const auto* quest = chapter.Current();
+    if (const auto* inside = StoryRoom::At(player))
+    {
+        if (Distance(player, StoryRoom::Entry(*inside)) >= 80)
+            return false;
+        if (storyArena)
+        {
+            Say("전투 결계", "강적을 쓰러뜨려야 귀환문이 열립니다.");
+            return true;
+        }
+        if (quest && quest->id == inside->quest &&
+            !levelOne.resolvedBosses.count(inside->encounter))
+        {
+            EnterArena(*inside, true);
+            return true;
+        }
+        player = spirit = camera = inside->outside;
+        ClearInput();
+        autoSaveTime = 30;
+        return true;
+    }
+    const auto* current = quest ? StoryRoom::ForQuest(quest->id) : nullptr;
+    if (current && Distance(player, current->outside) < 75)
+    {
+        EnterArena(*current, !levelOne.resolvedBosses.count(current->encounter));
+        return true;
+    }
+    if (!IsStoryObjective(NearbyStory()))
+    {
+        for (const auto& room : StoryRoom::Rooms())
+        {
+            if (levelOne.resolvedBosses.count(room.encounter) &&
+                Distance(player, room.outside) < 65)
+            {
+                EnterArena(room, false);
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+void Prototype::EnterArena(const StoryRoom::Definition& room, bool combat)
+{
+    if (combat)
+        SaveProgress(false);
+    ClearInput();
+    controlling = false;
+    levelOne.damageSpirit = -1;
+    player = camera = StoryRoom::Entry(room);
+    spirit = {player.x + 35, player.y - 20};
+    if (!combat)
+        return;
+    for (auto& enemy : levelOne.enemies)
+    {
+        if (enemy.boss == 0 && !enemy.weakened && StoryRoom::Contains(room, enemy.position, 16))
+        {
+            enemy.position = enemy.home;
+            enemy.alerted = enemy.returning = false;
+            enemy.phase = 0;
+            enemy.trail.assign(1, enemy.home);
+        }
+    }
+    storyArena = room.encounter;
+    levelOne.arenaBoss = room.encounter;
+    levelOne.EnsureBoss(room.encounter,
+                        StoryRoom::Boss(room),
+                        player,
+                        [this](WorldPoint p)
+                        {
+                            return Blocked(p);
+                        });
+    auto* enemy = levelOne.ActiveStoryEnemy(room.encounter);
+    if (!enemy || enemy->weakened)
+    {
+        storyArena = levelOne.arenaBoss = 0;
+        player = spirit = camera = room.outside;
+        Say("결계 입구", "전투 공간을 준비하지 못했습니다. 다시 시도하세요.");
+        return;
+    }
+    arenaFocus = enemy->position;
+    enemy->alerted = true;
+    StartStoryScene(StoryScene::ArenaEntrance);
+}
+
+void Prototype::CompleteArena()
+{
+    if (!storyArena || !levelOne.resolvedBosses.count(storyArena) || storyScene != StoryScene::None)
+        return;
+    levelOne.health = (std::max)(1.f, levelOne.health);
+    levelOne.EnsureAdvancedRemnant(storyArena, arenaFocus);
+    if (auto* remnant = levelOne.ActiveStoryEnemy(storyArena))
+    {
+        if (const auto* room = StoryRoom::ForEncounter(storyArena))
+        {
+            if (remnant->weakened && (Distance(remnant->position, StoryRoom::Entry(*room)) < 165 ||
+                                      !StoryRoom::Contains(*room, remnant->position, -36)))
+            {
+                remnant->position = remnant->home = StoryRoom::Boss(*room);
+                remnant->trail.assign(1, remnant->home);
+            }
+        }
+        arenaFocus = remnant->position;
+    }
+    controlling = false;
+    levelOne.damageSpirit = -1;
+    spirit = player;
+    levelOne.orderSeal = {};
+    StartStoryScene(StoryScene::ArenaVictory);
+}
+
+void Prototype::RetryArena()
+{
+    const auto* room = StoryRoom::ForEncounter(storyArena);
+    if (!room || levelOne.resolvedBosses.count(storyArena))
+        return;
+    const int encounter = storyArena;
+    levelOne.enemies.erase(std::remove_if(levelOne.enemies.begin(),
+                                          levelOne.enemies.end(),
+                                          [encounter](const LevelOne::Enemy& enemy)
+                                          {
+                                              return enemy.boss == encounter;
+                                          }),
+                           levelOne.enemies.end());
+    levelOne.projectiles.erase(std::remove_if(levelOne.projectiles.begin(),
+                                              levelOne.projectiles.end(),
+                                              [room](const LevelOne::Projectile& shot)
+                                              {
+                                                  return StoryRoom::Contains(
+                                                      *room, shot.position, 60);
+                                              }),
+                               levelOne.projectiles.end());
+    storyArena = levelOne.arenaBoss = 0;
+    levelOne.orderSeal = {};
+    ResetControls();
+    levelOne.health = levelOne.MaximumHealth();
+    levelOne.hurtTime = levelOne.invulnerability = levelOne.dodgeTime = levelOne.dodgeCooldown = 0;
+    levelOne.cooldown = levelOne.companionCooldown = 0;
+    levelOne.damageSpirit = -1;
+    for (auto& member : levelOne.collection)
+        member.health = 100;
+    controlling = false;
+    player = spirit = camera = room->outside;
+    dialoguePending = false;
+    ClearInput();
+    Say("결계 입구", "F로 재도전할 수 있습니다. 사용한 물약은 돌아오지 않습니다.");
+}
+
+bool Prototype::ShrineBattle() const
+{
+    const auto* quest = chapter.Current();
+    return quest && quest->id == "C203";
+}
+
+void Prototype::RetryShrine()
+{
+    if (!ShrineBattle())
+        return;
+    for (auto& enemy : levelOne.enemies)
+    {
+        if (StoryEncounter::ShrineEncounter(enemy.boss) && !enemy.weakened && enemy.health > 0)
+        {
+            enemy.position = enemy.home;
+            enemy.health = enemy.maximum;
+            enemy.phase = 0;
+            enemy.alerted = enemy.returning = false;
+            enemy.trail.assign(1, enemy.home);
+        }
+    }
+    levelOne.projectiles.erase(std::remove_if(levelOne.projectiles.begin(),
+                                              levelOne.projectiles.end(),
+                                              [](const LevelOne::Projectile& shot)
+                                              {
+                                                  return World::ShrineReserved(shot.position, 120);
+                                              }),
+                               levelOne.projectiles.end());
+    ResetControls();
+    levelOne.health = levelOne.MaximumHealth();
+    levelOne.hurtTime = levelOne.invulnerability = levelOne.dodgeTime = levelOne.dodgeCooldown = 0;
+    levelOne.cooldown = levelOne.companionCooldown = 0;
+    levelOne.damageSpirit = -1;
+    for (auto& member : levelOne.collection)
+        member.health = 100;
+    controlling = false;
+    player = spirit = camera = StoryLayout::ShrineGate;
+    dialoguePending = false;
+    ClearInput();
+    Say("숲 사당", "남은 목표부터 다시 도전하자. 이미 해체한 봉인틀과 제압 결과는 유지된다.");
 }
 
 bool Prototype::CanCompareSaintSeal() const
@@ -749,6 +1001,9 @@ void Prototype::ResetStoryEvent()
     cemeteryBossPosition = CemeteryRoom::Boss();
     cemeteryEngaged = false;
     garEngaged = false;
+    storyArena = 0;
+    arenaFocus = {};
+    shrineIntroShown = false;
     levelOne.arenaBoss = 0;
     levelOne.projectiles.erase(std::remove_if(levelOne.projectiles.begin(),
                                               levelOne.projectiles.end(),
@@ -820,6 +1075,21 @@ void Prototype::StartStoryScene(StoryScene kind)
                                               }),
                                levelOne.projectiles.end());
     levelOne.hitFeedback.clear();
+    if (kind == StoryScene::ArenaEntrance || kind == StoryScene::ArenaVictory)
+    {
+        const auto* room = StoryRoom::ForEncounter(storyArena);
+        if (room)
+        {
+            levelOne.projectiles.erase(std::remove_if(levelOne.projectiles.begin(),
+                                                      levelOne.projectiles.end(),
+                                                      [room](const LevelOne::Projectile& shot)
+                                                      {
+                                                          return StoryRoom::Contains(
+                                                              *room, shot.position, 60);
+                                                      }),
+                                       levelOne.projectiles.end());
+        }
+    }
     if (kind == StoryScene::GarEntrance || kind == StoryScene::GarEscort ||
         kind == StoryScene::CityArrival)
     {
@@ -846,12 +1116,17 @@ void Prototype::UpdateStoryScene(float dt)
     storySceneTime += elapsed;
     time += elapsed;
     UpdateCharacterPresentation(elapsed, 0, 0, 0);
-    const float duration = storyScene == StoryScene::RoomEntrance  ? 3.5f
-                           : storyScene == StoryScene::RoomVictory ? 8.f
-                           : storyScene == StoryScene::GarEntrance ? 5.f
-                           : storyScene == StoryScene::GarEscort   ? 4.5f
-                           : storyScene == StoryScene::CityArrival ? 9.f
-                                                                   : 6.f;
+    const float duration = storyScene == StoryScene::ArenaEntrance    ? 4.5f
+                           : storyScene == StoryScene::ArenaVictory   ? 4.5f
+                           : storyScene == StoryScene::ShrineEntrance ? 4.f
+                           : storyScene == StoryScene::ShrineVictory  ? 4.f
+                           : storyScene == StoryScene::GarVictory     ? 3.5f
+                           : storyScene == StoryScene::RoomEntrance   ? 3.5f
+                           : storyScene == StoryScene::RoomVictory    ? 8.f
+                           : storyScene == StoryScene::GarEntrance    ? 5.f
+                           : storyScene == StoryScene::GarEscort      ? 4.5f
+                           : storyScene == StoryScene::CityArrival    ? 9.f
+                                                                      : 6.f;
     WorldPoint focus = cemeteryBossPosition;
     if (storyScene == StoryScene::RoomVictory && storySceneTime >= 2.8f)
     {
@@ -873,6 +1148,23 @@ void Prototype::UpdateStoryScene(float dt)
     else if (storyScene == StoryScene::CityArrival)
     {
         focus = storySceneTime < 3.f ? StoryLayout::CityGate : StoryLayout::CitySquare;
+    }
+    else if (storyScene == StoryScene::ArenaEntrance || storyScene == StoryScene::ArenaVictory)
+    {
+        focus = arenaFocus;
+        if (storyScene == StoryScene::ArenaVictory && storySceneTime > 3.f)
+            if (const auto* room = StoryRoom::ForEncounter(storyArena))
+                focus = StoryRoom::Entry(*room);
+    }
+    else if (storyScene == StoryScene::ShrineEntrance || storyScene == StoryScene::ShrineVictory)
+    {
+        focus = StoryLayout::ShrineBell;
+        if (const auto* bell = levelOne.ActiveStoryEnemy(StoryEncounter::BellWraith))
+            focus = bell->position;
+    }
+    else if (storyScene == StoryScene::GarVictory)
+    {
+        focus = StoryLayout::GarPost;
     }
     const float t = 1 - std::exp(-elapsed * 2.2f);
     camera.x += (focus.x - camera.x) * t;
@@ -907,6 +1199,7 @@ void Prototype::FinishStoryScene()
     }
     else if (finished == StoryScene::RoomVictory)
     {
+        levelOne.EnsureAdvancedRemnant(StoryEncounter::EaterBoss, cemeteryBossPosition);
         cemeteryEngaged = false;
         levelOne.arenaBoss = 0;
         if (quest && quest->id == "P007" && levelOne.resolvedBosses.count(1))
@@ -918,10 +1211,26 @@ void Prototype::FinishStoryScene()
     }
     else if (finished == StoryScene::SealDiscovery && quest && quest->id == "P007_SEAL")
     {
+        if (!levelOne.eaterSealReady)
+        {
+            levelOne.eaterSealReady = true;
+            ++levelOne.tickets[2];
+            if (auto* remnant =
+                    levelOne.EnsureAdvancedRemnant(StoryEncounter::EaterBoss, CemeteryRoom::Boss()))
+            {
+                remnant->position = {CemeteryRoom::Seal().x - 95, CemeteryRoom::Seal().y + 75};
+                remnant->home = remnant->position;
+                remnant->trail.assign(1, remnant->home);
+                remnant->remnantTime = -1.f;
+            }
+        }
         AdvanceChapter();
         // The fragments are permanent story evidence represented by this saved
         // completion step; they cannot be sold, consumed or granted a second time.
         autoSaveTime = 30;
+        Say("묘역 봉인 해제",
+            "고급 봉인권 1장을 얻었다. 울음 먹는 자의 잔영에 가까이서 T로 고급 봉인권을 선택하고 "
+            "F로 포획할 수 있다.");
     }
     else if (finished == StoryScene::GarEntrance)
     {
@@ -945,6 +1254,38 @@ void Prototype::FinishStoryScene()
         AdvanceChapter();
         autoSaveTime = 30;
     }
+    else if (finished == StoryScene::ArenaEntrance || finished == StoryScene::ShrineEntrance)
+    {
+        levelOne.invulnerability = .5f;
+    }
+    else if (finished == StoryScene::ArenaVictory)
+    {
+        const auto* room = StoryRoom::ForEncounter(storyArena);
+        if (room && quest && quest->id == room->quest && levelOne.resolvedBosses.count(storyArena))
+        {
+            storyArena = levelOne.arenaBoss = 0;
+            AdvanceChapter();
+            Say("전투 종료",
+                StoryEncounter::Get(room->encounter).capturable
+                    ? "잔영을 포획하거나 입구의 귀환문으로 돌아가 F를 누르세요."
+                    : "입구의 귀환문으로 돌아가 F를 누르고 다음 단서를 찾으세요.");
+            autoSaveTime = 30;
+        }
+    }
+    else if (finished == StoryScene::ShrineVictory && quest && quest->id == "C203")
+    {
+        AdvanceChapter();
+        Say("잔향의 선택",
+            "포획기사가 쓰러지고 종소리가 멎었다. 주령 가까이에서 F로 처분을 정하자.");
+        autoSaveTime = 30;
+    }
+    else if (finished == StoryScene::GarVictory && quest && quest->id == "C205")
+    {
+        AdvanceChapter();
+        Say("가르", "됐다. 널 실험자의 편이라고 단정할 수는 없겠군. 검을 내려놓겠다.");
+        dialoguePending = true;
+        autoSaveTime = 30;
+    }
     camera = controlling ? spirit : player;
 }
 
@@ -961,7 +1302,30 @@ void Prototype::DrawStorySceneOverlay()
     r.Rect(0, 0, float(width), bar, Color(.015f, .018f, .025f, .96f));
     r.Rect(0, height - bottom, float(width), bottom, Color(.015f, .018f, .025f, .96f));
     std::string title, caption;
-    if (storyScene == StoryScene::RoomEntrance)
+    if (storyScene == StoryScene::ArenaEntrance || storyScene == StoryScene::ArenaVictory)
+    {
+        if (const auto* room = StoryRoom::ForEncounter(storyArena))
+        {
+            title = room->name;
+            caption = storyScene == StoryScene::ArenaEntrance ? room->entrance : room->victory;
+        }
+    }
+    else if (storyScene == StoryScene::ShrineEntrance)
+    {
+        title = "숲 사당 · 주령 쟁탈전";
+        caption = "성흔회 포획기사와 종을 듣는 자의 공격이 맞부딪힌다. 봉인틀 두 곳을 끊어라.";
+    }
+    else if (storyScene == StoryScene::ShrineVictory)
+    {
+        title = "멎어 버린 종소리";
+        caption = "포획기사가 쓰러지고 주령의 잔향이 남았다. 이제 처분을 결정할 수 있다.";
+    }
+    else if (storyScene == StoryScene::GarVictory)
+    {
+        title = "성흔기사의 항복";
+        caption = "가르가 검을 내려놓는다. 결투는 끝났으나 판단의 순간이 남았다.";
+    }
+    else if (storyScene == StoryScene::RoomEntrance)
     {
         title = "울음을 삼킨 묘역 · 울음 먹는 자";
         caption = "문이 닫혔다. 묘비 사이에서 아이들의 울음이 한꺼번에 터져 나온다.";
@@ -1001,12 +1365,275 @@ void Prototype::DrawStorySceneOverlay()
     {
         title = "자연적으로 생긴 흔적이 아니다";
         caption = storySceneTime < 3.f ? "검은 파편에는 정교하게 새긴 봉인 문양이 남아 있다."
-                                       : "특수 봉인 파편도 확보했다. 누군가의 개입을 보여 주는 "
-                                         "물증이다. 벨른으로 돌아가자.";
+                                       : "고급 봉인권과 특수 봉인 파편을 확보했다. 울음 먹는 자의 "
+                                         "잔영을 원한다면 포획하자.";
     }
     WrappedText(24, bar + 30, float(width) - 48, title, Color(.95f, .81f, .53f), 2);
     WrappedText(28, height - bottom + 28, float(width) - 56, caption, Color(.94f, .94f, .9f), 3);
     UIButton(StorySkipBounds(), "Space / ESC · 건너뛰기");
+}
+
+void Prototype::BindStoryArenas()
+{
+    static const Color palettes[] = {Color(.40f, .53f, .62f),
+                                     Color(.52f, .37f, .26f),
+                                     Color(.56f, .32f, .26f),
+                                     Color(.36f, .55f, .42f),
+                                     Color(.36f, .36f, .57f),
+                                     Color(.55f, .36f, .65f),
+                                     Color(.68f, .52f, .25f)};
+    const auto* current = chapter.Current();
+    const auto* occupied = StoryRoom::At(player);
+    for (const auto& room : StoryRoom::Rooms())
+    {
+        const auto b = StoryRoom::Bounds(room);
+        const bool available =
+            (current && current->id == room.quest) || levelOne.resolvedBosses.count(room.encounter);
+        const auto outside = Screen(room.outside.x, room.outside.y);
+        const auto center = Screen(b.x + b.w * .5, b.y + b.d * .5);
+        const bool showOutside = !occupied && available && outside.x >= -150 &&
+                                 outside.x <= width + 150 && outside.y >= -150 &&
+                                 outside.y <= height + 180;
+        const bool showRoom = (!occupied || occupied->encounter == room.encounter) &&
+                              center.x >= -560 && center.x <= width + 560 && center.y >= -400 &&
+                              center.y <= height + 400;
+        if (!showOutside && !showRoom)
+            continue;
+        const Color accent = palettes[room.slot];
+        const std::string root = "story-room/" + std::to_string(room.encounter);
+        const std::string key = "story-room-v1:" + std::to_string(room.encounter);
+        const auto portal = [this, accent](WorldPoint at, const std::string& name, bool locked)
+        {
+            const auto origin = Screen(at.x, at.y);
+            if (origin.x < -150 || origin.x > width + 150 || origin.y < -150 ||
+                origin.y > height + 180)
+                return;
+            auto p = [this, at](double x, double y, double z)
+            {
+                return Screen(at.x + x, at.y + y, z);
+            };
+            if (r.BeginCachedMesh(name, origin))
+            {
+                const Color stone(.29f, .31f, .33f), wood(.31f, .22f, .17f);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    const double x = side * 36;
+                    Box(at.x + x - 9, at.y - 9, 18, 18, 12, stone, stone, Color(.19f, .21f, .23f));
+                    Box(at.x + x - 6, at.y - 6, 12, 12, 79, wood, accent, wood);
+                    r.Line(p(x, -7, 64), p(x, -7, 38), 5, Color(.93f, .86f, .64f));
+                }
+                r.Line(p(-55, 0, 86), p(55, 0, 86), 8, Color(.18f, .22f, .26f));
+                r.Line(p(-43, 0, 73), p(43, 0, 73), 5, accent);
+                r.Line(p(0, 0, 73), p(0, 0, 61), 3, wood);
+                const auto bell = p(0, 0, 54);
+                r.Ellipse(bell.x, bell.y, 9, 10, Color(.69f, .57f, .33f));
+                r.Ellipse(bell.x, bell.y + 6, 12, 3, Color(.81f, .71f, .43f));
+                r.EndCachedMesh();
+            }
+            r.DrawCachedMesh(name, origin);
+            const Color glow =
+                locked ? Color(1.f, .65f, .25f, .75f) : Color(.42f, .95f, .84f, .75f);
+            for (int i = 0; i < 24; ++i)
+            {
+                const double a = i * 6.2831853 / 24, c = (i + 1) * 6.2831853 / 24;
+                r.Line(p(std::cos(a) * 40, std::sin(a) * 32, 2),
+                       p(std::cos(c) * 40, std::sin(c) * 32, 2),
+                       2,
+                       glow);
+            }
+        };
+        const auto bindPortal =
+            [this, &root, &key, portal](
+                WorldPoint at, const std::string& part, const std::string& title, bool locked)
+        {
+            const Point p = Screen(at.x, at.y);
+            if (p.x < -150 || p.x > width + 150 || p.y < -150 || p.y > height + 180)
+                return;
+            scene.Ensure(root, "world");
+            auto& node = scene.Ensure(root + "/" + part, root);
+            node.SetWorldPosition({at.x, at.y, 0});
+            node.layer = ActorLayer::World;
+            node.footprint = {-44, -10, 88, 20, true};
+            const std::string meshKey = key + ":" + part;
+            node.draw = [portal, at, meshKey, locked](const Actor&)
+            {
+                portal(at, meshKey, locked);
+            };
+            auto& label = scene.Ensure(root + "/" + part + "/label", root + "/" + part);
+            label.SetWorldPosition({at.x, at.y, 0});
+            label.layer = ActorLayer::WorldLabel;
+            label.draw = [this, at, title](const Actor&)
+            {
+                if (Distance(player, at) <= 240)
+                    DrawWorldLabel(at, 104, title, Color(.94f, .82f, .58f));
+            };
+        };
+        if (showOutside)
+            bindPortal(room.outside, "entrance", room.name, false);
+        if (!showRoom)
+            continue;
+        scene.Ensure(root, "world");
+        auto& floor = scene.Ensure(root + "/floor", root);
+        floor.layer = ActorLayer::Terrain;
+        floor.depthOffset = 1.e13;
+        floor.draw = [this, b, key, accent, slot = room.slot](const Actor&)
+        {
+            const Point origin = Screen(b.x, b.y);
+            if (r.BeginCachedMesh(key + ":floor", origin))
+            {
+                Ground(b.x - 65, b.y - 65, b.w + 130, b.d + 130, Color(.085f, .105f, .12f));
+                Ground(
+                    b.x, b.y, b.w, b.d, Color(accent.r * .34f, accent.g * .34f, accent.b * .34f));
+                for (int row = 0; row < 11; ++row)
+                    for (int col = 0; col < 13; ++col)
+                    {
+                        const float t = .45f + float((row * 7 + col * 3) % 5) * .025f;
+                        Ground(
+                            b.x + 10 + col * 40,
+                            b.y + 3 + row * 39,
+                            38,
+                            37,
+                            Color(.09f + accent.r * t, .09f + accent.g * t, .09f + accent.b * t));
+                    }
+                const WorldPoint mid = {b.x + b.w * .5, b.y + b.d * .5};
+                const int spokes = slot == 5 ? 8 : slot == 1 ? 4 : 6;
+                for (int i = 0; i < 36; ++i)
+                {
+                    const double a = i * 6.2831853 / 36, c = (i + 1) * 6.2831853 / 36;
+                    r.Line(Screen(mid.x + std::cos(a) * 116, mid.y + std::sin(a) * 116, 1),
+                           Screen(mid.x + std::cos(c) * 116, mid.y + std::sin(c) * 116, 1),
+                           2,
+                           accent);
+                }
+                for (int i = 0; i < spokes; ++i)
+                {
+                    const double a = i * 6.2831853 / spokes;
+                    const WorldPoint mark = {mid.x + std::cos(a) * 138, mid.y + std::sin(a) * 138};
+                    Ground(mark.x - 8, mark.y - 8, 16, 16, accent);
+                }
+                r.EndCachedMesh();
+            }
+            r.DrawCachedMesh(key + ":floor", origin);
+        };
+        for (int side = 0; side < 4; ++side)
+        {
+            const bool horizontal = side < 2;
+            for (int segment = 0; segment < 3; ++segment)
+            {
+                const double length = (horizontal ? b.w : b.d) / 3;
+                const double x =
+                    horizontal ? b.x + segment * length : b.x + (side == 2 ? 0 : b.w - 10);
+                const double y =
+                    horizontal ? b.y + (side == 0 ? 0 : b.d - 10) : b.y + segment * length;
+                const double w = horizontal ? length : 10;
+                const double d = horizontal ? 10 : length;
+                auto& wall = scene.Ensure(
+                    root + "/wall/" + std::to_string(side) + "/" + std::to_string(segment), root);
+                wall.SetWorldPosition({x, y, 0});
+                wall.layer = ActorLayer::World;
+                wall.footprint = {0, 0, w, d, true};
+                const auto meshKey =
+                    key + ":wall:" + std::to_string(side) + ":" + std::to_string(segment);
+                wall.draw = [this, x, y, w, d, side, segment, accent, meshKey, slot = room.slot](
+                                const Actor&)
+                {
+                    const auto origin = Screen(x, y);
+                    if (r.BeginCachedMesh(meshKey, origin))
+                    {
+                        const Color dark(.17f, .19f, .22f), stone(.29f, .31f, .34f);
+                        Box(x, y, w, d, side == 1 ? 30 : 56, stone, dark, dark);
+                        Box(x - 2, y - 2, w + 4, d + 4, side == 1 ? 32 : 59, accent, stone, dark);
+                        const double px = x + w * .5, py = y + d * .5;
+                        Box(px - 8, py - 8, 16, 16, side == 1 ? 42 : 79, stone, accent, dark);
+                        if (side == 0 || side == 2)
+                        {
+                            const auto top = Screen(px, py, 75);
+                            const auto bottom = Screen(px, py, 44);
+                            if (slot == 1)
+                            {
+                                for (int i = 0; i < 4; ++i)
+                                    r.Ellipse(top.x, top.y + i * 8, 3, 5, Color(.65f, .60f, .48f));
+                            }
+                            else if (slot == 5)
+                            {
+                                r.Line(top, bottom, 2, dark);
+                                r.Ellipse(bottom.x, bottom.y, 10, 12, Color(.65f, .53f, .30f));
+                                r.Ellipse(bottom.x, bottom.y + 8, 13, 4, accent);
+                            }
+                            else
+                            {
+                                r.Quad({top.x - 8, top.y},
+                                       {top.x + 8, top.y},
+                                       {bottom.x + 7, bottom.y},
+                                       {bottom.x - 7, bottom.y},
+                                       accent);
+                                r.Line({top.x, top.y + 5},
+                                       {bottom.x, bottom.y - 5},
+                                       2,
+                                       Color(.92f, .84f, .64f));
+                            }
+                        }
+                        r.EndCachedMesh();
+                    }
+                    r.DrawCachedMesh(meshKey, origin);
+                };
+            }
+        }
+        bindPortal(StoryRoom::Entry(room),
+                   "return",
+                   storyArena == room.encounter ? "결계 · 전투 중" : "귀환문 · F",
+                   storyArena == room.encounter);
+        if (storyScene == StoryScene::ArenaVictory && storyArena == room.encounter &&
+            !StoryEncounter::Get(room.encounter).capturable && storySceneTime < 2.5f)
+        {
+            const int encounterId = room.encounter;
+            auto& defeated = scene.Ensure<ModelActor>(root + "/defeated", root);
+            defeated.SetWorldPosition({arenaFocus.x, arenaFocus.y, 0});
+            defeated.layer = ActorLayer::Character;
+            defeated.footprint = {0, 0, 0, 0, true};
+            defeated.draw = [this, encounterId](const Actor& node)
+            {
+                const auto at = node.WorldPosition();
+                const auto& encounter = StoryEncounter::Get(encounterId);
+                const float fade = (std::max)(0.f, 1.f - storySceneTime / 2.5f);
+                SpriteAnimation idle;
+                idle.facing = Facing::SouthWest;
+                Point feet = Screen(at.x, at.y);
+                if (encounter.humanAttack >= 0)
+                {
+                    const CharacterModel::Parts parts{0, 4, 5, 3};
+                    if (!DrawKeyedModel(npcModel,
+                                        feet,
+                                        encounter.size,
+                                        idle,
+                                        Color(.85f, .84f, .78f, fade),
+                                        CharacterModel::Motion::Idle,
+                                        0,
+                                        &static_cast<const ModelActor&>(node).modelState,
+                                        &parts))
+                        populationWalkSheets[Population::Artisan].Draw(
+                            r,
+                            feet,
+                            encounter.size,
+                            idle,
+                            Color(.85f, .84f, .78f, fade),
+                            width,
+                            height);
+                }
+                else if (encounter.sprite >= 0 && storyEnemySheets[encounter.sprite].Ready())
+                {
+                    feet.y -= storySceneTime * 8;
+                    storyEnemySheets[encounter.sprite].Draw(r,
+                                                            feet,
+                                                            encounter.size,
+                                                            idle,
+                                                            Color(.77f, .78f, .92f, fade),
+                                                            width,
+                                                            height);
+                }
+            };
+        }
+    }
 }
 
 void Prototype::BindGarCourt()

@@ -277,6 +277,17 @@ void Prototype::UpdateSimulation(float dt, bool sprint)
             FinishGarDuel();
             return;
         }
+        if (storyArena && levelOne.resolvedBosses.count(storyArena))
+        {
+            CompleteArena();
+            return;
+        }
+        if (chapter.Current() && chapter.Current()->id == "C203" && ShrineProgress() == 4)
+        {
+            levelOne.health = (std::max)(1.f, levelOne.health);
+            StartStoryScene(StoryScene::ShrineVictory);
+            return;
+        }
         if (!controlling && levelOne.companionCooldown > previousCompanionCooldown)
         {
             spiritCastPose = .55f;

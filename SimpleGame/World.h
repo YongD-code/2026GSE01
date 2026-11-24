@@ -61,6 +61,28 @@ class World
                (p.x >= 2000 - margin && p.x <= 2600 + margin && p.y >= -810 - margin &&
                 p.y <= -450 + margin);
     }
+
+    static constexpr int BossRoomCount = 7;
+
+    static WorldObject BossRoomBounds(int index)
+    {
+        return {0, 900. + index * 640., -1700., 540., 440., 0};
+    }
+
+    static bool BossRoomReserved(WorldPoint p, double margin = 0)
+    {
+        if (p.y < -1700 - margin || p.y > -1260 + margin)
+        {
+            return false;
+        }
+        for (int i = 0; i < BossRoomCount; ++i)
+        {
+            const auto b = BossRoomBounds(i);
+            if (p.x >= b.x - margin && p.x <= b.x + b.w + margin)
+                return true;
+        }
+        return false;
+    }
     using Coordinate = std::int64_t;
     using Key = std::pair<Coordinate, Coordinate>;
 
@@ -225,7 +247,7 @@ class World
                 double px = double(x) * ChunkSize + 85 + col * 112 + double((h >> 8) % 12);
                 double py = double(y) * ChunkSize + 85 + row * 112 + double((h >> 16) % 12);
                 if (Settlement(px, py) || RoadPoint({px, py}, 100) || CemeteryReserved({px, py}) ||
-                    GarReserved({px, py}, 32) ||
+                    GarReserved({px, py}, 32) || BossRoomReserved({px, py}, 64) ||
                     (px >= 500 && px <= 3500 && py >= -450 && py <= 400))
                     continue;
                 int kind = c.biome == 2 ? 2 : 1;
@@ -314,6 +336,8 @@ class World
 
     const char* Region(WorldPoint p)
     {
+        if (BossRoomReserved(p))
+            return "전용 결계";
         if (p.x >= 2000 && p.x <= 2600 && p.y >= -810 && p.y <= -450)
         {
             return "죽은 자의 도시";

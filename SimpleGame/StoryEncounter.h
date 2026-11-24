@@ -6,6 +6,7 @@
 namespace StoryEncounter
 {
 constexpr int SpriteCount = 4;
+constexpr int EaterBoss = 1;
 constexpr int SaintBoss = 4;
 constexpr int OrderSwordsman = 13;
 constexpr int OrderArcher = 14;
@@ -18,6 +19,16 @@ constexpr int MaxId = Gar;
 inline bool ShrineEncounter(int id)
 {
     return id == ShrineGuard || id == BellWraith;
+}
+
+inline bool AdvancedCapture(int id)
+{
+    return id == EaterBoss || id == SaintBoss;
+}
+
+inline int AdvancedCaptureBit(int id)
+{
+    return id == EaterBoss ? 1 : id == SaintBoss ? 2 : 0;
 }
 
 struct Definition
@@ -34,7 +45,7 @@ inline const Definition& Get(int id)
 {
     static const std::array<Definition, MaxId + 1> definitions = {
         {{"배회 주령", SpiritCatalog::Forgotten, -1, 72, true},
-         {"울음 먹는 자", SpiritCatalog::Eater, -1, 125, false, 16},
+         {"울음 먹는 자", SpiritCatalog::Eater, -1, 125, true, 16},
          {"수도원 수호자", SpiritCatalog::Forgotten, 2, 112, false, 15},
          {"눈먼 수도사", SpiritCatalog::Forgotten, 3, 103, false, 13},
          {"기도하지 않는 성자", SpiritCatalog::Saint, -1, 110, true},

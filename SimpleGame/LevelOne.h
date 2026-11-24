@@ -369,10 +369,19 @@ class LevelOne
     int shrineCaptureAttempts = 0;
     int garChoice = 0; // 1 spare, 2 finishing attack attempt, 3 ask for information.
     int garRecords = 0;
+    bool eaterSealReady = false;
+    int finishedAdvancedRemnants = 0;
     // Session-only arena ownership. Snapshots are taken outside active fights.
     int arenaBoss = 0;
 
-    int Capturable(WorldPoint player) const
+    float CaptureChance(const Enemy& enemy) const
+    {
+        return enemy.boss == 5                               ? 1.f
+               : StoryEncounter::AdvancedCapture(enemy.boss) ? captureRules.bossChance
+                                                             : captureRules.normalChance;
+    }
+
+    int Capturable(WorldPoint player, bool advancedOnly = false) const
     {
         double best = 110;
         int index = -1;
@@ -380,7 +389,10 @@ class LevelOne
         {
             const double distance = Distance(player, enemies[i].position);
             if (enemies[i].health > 0 && enemies[i].weakened &&
-                enemies[i].boss != StoryEncounter::BellWraith && distance < best)
+                enemies[i].boss != StoryEncounter::BellWraith &&
+                (enemies[i].boss != StoryEncounter::EaterBoss || eaterSealReady) &&
+                (!advancedOnly || StoryEncounter::AdvancedCapture(enemies[i].boss)) &&
+                distance < best)
             {
                 best = distance;
                 index = static_cast<int>(i);
@@ -394,6 +406,7 @@ class LevelOne
         enemy.health = 0;
         if (enemy.weakened && enemy.remnantTime >= -1)
         {
+            finishedAdvancedRemnants |= StoryEncounter::AdvancedCaptureBit(enemy.boss);
             if (enemy.boss > 0)
             {
                 resolvedBosses.insert(enemy.boss);
@@ -445,9 +458,9 @@ class LevelOne
         }
     }
 
-    void Capture(WorldPoint player, bool purify)
+    void Capture(WorldPoint player, bool purify, bool advancedOnly = false)
     {
-        const int index = Capturable(player);
+        const int index = Capturable(player, advancedOnly);
         if (index < 0)
             return;
         Enemy& enemy = enemies[index];
@@ -474,14 +487,13 @@ class LevelOne
             notice = "선택한 봉인권이 없습니다. T로 변경하거나 X로 정화하세요.";
             return;
         }
-        if (enemy.boss == 4 && selectedTicket != 2)
+        if (StoryEncounter::AdvancedCapture(enemy.boss) && selectedTicket != 2)
         {
-            notice = "성자에게는 고급 봉인권이 필요합니다. T로 선택하세요.";
+            notice = "이 보스의 잔영에는 고급 봉인권이 필요합니다. T로 선택하세요.";
             return;
         }
         --tickets[selectedTicket];
-        const float chance =
-            first ? 1.f : (enemy.boss == 4 ? captureRules.bossChance : captureRules.normalChance);
+        const float chance = CaptureChance(enemy);
         if (Roll() <= chance)
         {
             int rarity = first ? 1 : enemy.remnantRarity;
@@ -490,7 +502,7 @@ class LevelOne
             {
                 rarity = (std::max)(rarity, 3);
             }
-            if (enemy.boss == 4)
+            if (StoryEncounter::AdvancedCapture(enemy.boss))
                 rarity = 4;
             collection.push_back({species, rarity, !first && Roll() < .15f});
             Resolve(enemy, false);
@@ -529,6 +541,36 @@ class LevelOne
             }
         }
         return nullptr;
+    }
+
+    Enemy* EnsureAdvancedRemnant(int id, WorldPoint at)
+    {
+        if (!StoryEncounter::AdvancedCapture(id) || !resolvedBosses.count(id) ||
+            (finishedAdvancedRemnants & StoryEncounter::AdvancedCaptureBit(id)))
+            return nullptr;
+        auto* existing = ActiveStoryEnemy(id);
+        if (existing && existing->weakened)
+            return existing;
+        // Called at the victory/save boundary, after combat has finished iterating.
+        if (!existing)
+        {
+            Enemy enemy;
+            enemy.boss = id;
+            enemy.type = StoryEncounter::Get(id).species;
+            enemy.maximum = id == StoryEncounter::EaterBoss ? 220.f : 420.f;
+            enemy.health = 1;
+            enemies.push_back(enemy);
+            existing = &enemies.back();
+        }
+        existing->position = existing->home = at;
+        existing->trail.assign(1, at);
+        existing->health = 1;
+        existing->weakened = true;
+        existing->remnantRarity = 4;
+        existing->remnantTime = -1.f;
+        existing->alerted = existing->returning = false;
+        existing->phase = 0;
+        return existing;
     }
 
     void RefreshShrineWeakness()
@@ -655,18 +697,19 @@ class LevelOne
             enemy.staggerGuard = 1.2f;
         }
         const bool residentOwned = owner == DamageSource::Resident;
-        const bool canCapture =
-            !residentOwned && captureUnlocked && StoryEncounter::Get(enemy.boss).capturable;
+        const bool canCapture = !residentOwned &&
+                                (captureUnlocked || StoryEncounter::AdvancedCapture(enemy.boss)) &&
+                                StoryEncounter::Get(enemy.boss).capturable;
         if (enemy.health <= 0)
         {
             Resolve(enemy, !residentOwned);
             if (canCapture)
             {
                 const float roll = Roll();
-                enemy.remnantRarity = enemy.boss == 4                      ? 4
-                                      : enemy.boss == 10                   ? 3
-                                      : enemy.type == SpiritCatalog::Saint ? 3
-                                      : roll < captureRules.rareChance     ? 3
+                enemy.remnantRarity = StoryEncounter::AdvancedCapture(enemy.boss) ? 4
+                                      : enemy.boss == 10                          ? 3
+                                      : enemy.type == SpiritCatalog::Saint        ? 3
+                                      : roll < captureRules.rareChance            ? 3
                                       : roll < captureRules.rareChance + captureRules.uncommonChance
                                           ? 2
                                           : 1;
@@ -676,13 +719,21 @@ class LevelOne
                 enemy.phase = 0;
                 enemy.animation.moving = false;
                 enemy.remnantTime =
-                    enemy.boss == 5 ? -1.f
-                                    : (enemy.boss > 0 || enemy.remnantRarity >= 3 ? 60.f : 30.f);
+                    enemy.boss == 5 || StoryEncounter::AdvancedCapture(enemy.boss) ||
+                            enemy.boss == 9 || enemy.boss == 10 || enemy.boss == 11
+                        ? -1.f
+                        : (enemy.boss > 0 || enemy.remnantRarity >= 3 ? 60.f : 30.f);
                 if (enemy.boss == 5)
                 {
                     resolvedBosses.erase(5);
                 }
-                notice = "주령을 처치했습니다. 남은 잔영에 가까이 가서 F로 포획할 수 있습니다.";
+                notice =
+                    enemy.boss == StoryEncounter::EaterBoss && !eaterSealReady
+                        ? "묘역의 봉인 흔적을 조사하면 울음 먹는 자의 잔영을 봉인할 수 있습니다."
+                    : StoryEncounter::AdvancedCapture(enemy.boss)
+                        ? "보스 잔영이 남았습니다. 가까이서 T로 고급 봉인권을 선택하고 F로 "
+                          "포획하세요."
+                        : "주령을 처치했습니다. 남은 잔영에 가까이 가서 F로 포획할 수 있습니다.";
             }
         }
     }
@@ -1014,7 +1065,8 @@ class LevelOne
                                    (!SpiritCatalog::Get(enemy.type).bossOnly &&
                                     !World::CemeteryReserved(enemy.position) &&
                                     (enemy.weakened || (!World::ShrineReserved(enemy.home, 64) &&
-                                                        !World::GarReserved(enemy.home, 64)))))
+                                                        !World::GarReserved(enemy.home, 64) &&
+                                                        !World::BossRoomReserved(enemy.home, 64)))))
                                {
                                    return false;
                                }
@@ -1113,7 +1165,8 @@ class LevelOne
                     home = {baseX + 60 + (quadrant % 2) * 256 + double(placement % 120),
                             baseY + 60 + (quadrant / 2) * 256 + double((placement >> 16) % 120)};
                     if (World::Settlement(home.x, home.y) || World::CemeteryReserved(home, 64) ||
-                        World::ShrineReserved(home, 64) || World::GarReserved(home, 64))
+                        World::ShrineReserved(home, 64) || World::GarReserved(home, 64) ||
+                        World::BossRoomReserved(home, 64))
                     {
                         continue;
                     }
@@ -1800,11 +1853,20 @@ class LevelOne
                                 false,
                                 DamageSource::LegacyRemnant);
                 }
+                if ((StoryEncounter::AdvancedCapture(enemy.boss) || enemy.boss == 9 ||
+                     enemy.boss == 10 || enemy.boss == 11) &&
+                    enemy.remnantTime < 0 &&
+                    (enemy.boss != StoryEncounter::EaterBoss || eaterSealReady) &&
+                    Distance(player, enemy.position) <= 220)
+                {
+                    enemy.remnantTime = 60.f;
+                }
                 if (enemy.remnantTime > 0)
                 {
                     enemy.remnantTime = (std::max)(0.f, enemy.remnantTime - dt);
                     if (enemy.remnantTime == 0)
                     {
+                        finishedAdvancedRemnants |= StoryEncounter::AdvancedCaptureBit(enemy.boss);
                         enemy.health = 0;
                     }
                 }

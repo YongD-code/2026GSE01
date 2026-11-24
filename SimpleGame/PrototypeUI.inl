@@ -60,6 +60,8 @@ std::string ObjectiveHint() const
     const auto* quest = chapter.Current();
     if (!quest)
     {
+        if (StoryRoom::At(player))
+            return "귀환문에서 F로 필드에 돌아가기";
         return chapter.quests.empty() ? "퀘스트 데이터를 읽지 못했습니다."
                                       : std::string(CompletedStoryTitle()) + " · 자유 탐험";
     }
@@ -150,6 +152,12 @@ std::vector<std::string> JournalEntries()
         const auto* quest = chapter.Current();
         add(std::string("현재 목표 · ") + (quest ? quest->title.c_str() : CompletedStoryTitle()));
         add(ObjectiveHint());
+        if (levelOne.resolvedBosses.count(StoryEncounter::EaterBoss) &&
+            !(levelOne.finishedAdvancedRemnants & 1))
+            add("고급 잔영 · 울음 먹는 자 / 공동묘지 북동쪽 봉인 흔적");
+        if (levelOne.resolvedBosses.count(StoryEncounter::SaintBoss) &&
+            !(levelOne.finishedAdvancedRemnants & 2))
+            add("고급 잔영 · 기도하지 않는 성자 / 예배당 결계문으로 재진입 가능");
         if (chapter.step > chapter.Index("C202_SEAL"))
         {
             add("보관 중인 사건 물증 · 부서진 성흔 봉인");
@@ -532,6 +540,15 @@ void DrawMinimap()
             r.Ellipse(p.x, p.y, 2, 2, Color(.56f, .69f, .76f));
         }
     }
+    for (const auto& enemy : levelOne.enemies)
+    {
+        if (enemy.health > 0 && enemy.weakened && StoryEncounter::AdvancedCapture(enemy.boss))
+        {
+            const auto p = project(enemy.position);
+            if (inside(p))
+                r.Ellipse(p.x, p.y, 4, 4, Color(1.f, .76f, .25f));
+        }
+    }
     if (const auto* quest = chapter.Current())
     {
         WorldPoint target = StoryObjectivePosition(*quest);
@@ -568,6 +585,12 @@ void DrawMinimap()
                        green);
         }
     }
+    else if (const auto* arena = StoryRoom::At(player))
+    {
+        const Point p = project(StoryRoom::Entry(*arena));
+        if (inside(p))
+            r.Ellipse(p.x, p.y, 4, 4, Color(.2f, 1.f, .36f));
+    }
     if (captured)
     {
         const auto other = project(controlling ? player : spirit);
@@ -577,11 +600,17 @@ void DrawMinimap()
         }
     }
     r.Triangle({cx, cy - 5}, {cx - 4, cy + 4}, {cx + 4, cy + 4}, Color(1, 1, 1));
+    const auto* arena = StoryRoom::At(focus);
+    const char* arenaNames[] = {
+        "순례길", "감금실", "수호전당", "기도 안뜰", "수도사 내전", "성자 예배당", "봉인진"};
     r.Text(box.x + 10,
            box.y + 20,
-           CemeteryRoom::Contains(focus) ? "공동묘지 · 봉인 묘역" : world.Region(focus),
+           arena                           ? arenaNames[arena->slot]
+           : CemeteryRoom::Contains(focus) ? "봉인 묘역"
+                                           : world.Region(focus),
            Color(.85f, .83f, .72f));
-    r.Text(box.x + 8, box.y + box.h - 5, "초록: 목표", Color(.2f, 1.f, .36f));
+    r.Text(box.x + 8, box.y + box.h - 5, "목표", Color(.2f, 1.f, .36f));
+    r.Text(box.x + box.w - 44, box.y + box.h - 5, "잔영", Color(1.f, .76f, .25f));
 }
 
 UIRect QuestTrackerBounds() const
@@ -918,12 +947,15 @@ void HUD()
         else
         {
             UIButton({x + 24, y + 62, w - 48, 44},
-                     garEngaged        ? "R  가르 결투장에서 재도전"
+                     storyArena        ? "R  전투 공간 입구에서 재도전"
+                     : ShrineBattle()  ? "R  숲 사당에서 재도전"
+                     : garEngaged      ? "R  가르 결투장에서 재도전"
                      : cemeteryEngaged ? "R  묘역 입구에서 재도전"
                                        : "F9  저장된 여정 불러오기");
             UIButton({x + 24, y + 120, w - 48, 44},
-                     garEngaged || cemeteryEngaged ? "F9  저장된 여정 불러오기"
-                                                   : "R  처음부터 시작");
+                     storyArena || garEngaged || cemeteryEngaged || ShrineBattle()
+                         ? "F9  저장된 여정 불러오기"
+                         : "R  처음부터 시작");
         }
         return;
     }
@@ -989,9 +1021,12 @@ void HUD()
     const auto* saint = dialoguePending ? nullptr : NearbySaintSeal();
     const bool compareLedger =
         !dialoguePending && nearbyStory && nearbyStory->id == "ledger" && CanCompareSaintSeal();
-    const int weak = dialoguePending || saint || compareLedger || IsStoryObjective(nearbyStory)
-                         ? -1
-                         : levelOne.Capturable(player);
+    const int advanced = levelOne.Capturable(player, true);
+    const int weak = dialoguePending || controlling || saint || compareLedger ? -1
+                     : advanced >= 0 && levelOne.selectedTicket == 2 && levelOne.tickets[2] > 0
+                         ? advanced
+                     : IsStoryObjective(nearbyStory) ? -1
+                                                     : levelOne.Capturable(player);
     if (saint)
     {
         heading = "의식의 봉인";
@@ -1011,17 +1046,21 @@ void HUD()
     else if (weak >= 0)
     {
         const char* tickets[] = {"낡은 봉인권", "봉인권", "고급 봉인권"};
-        const float chance = levelOne.enemies[weak].boss == 5 ? 1.f
-                             : levelOne.enemies[weak].boss == 4
-                                 ? levelOne.captureRules.bossChance
-                                 : levelOne.captureRules.normalChance;
-        heading = "주령 잔영 · 포획 " + std::to_string(int(chance * 100)) + "%";
+        const auto& remnant = levelOne.enemies[weak];
+        const float chance = levelOne.CaptureChance(remnant);
+        heading = std::string(StoryEncounter::AdvancedCapture(remnant.boss) ? "고급 잔영 · 포획 "
+                                                                            : "주령 잔영 · 포획 ") +
+                  std::to_string(int(chance * 100)) + "%";
         heading +=
             levelOne.enemies[weak].remnantTime < 0
                 ? " · 퀘스트 보호"
                 : " · " + std::to_string(int(std::ceil(levelOne.enemies[weak].remnantTime))) + "초";
         body = levelOne.enemies[weak].boss == 5
                    ? "낡은 봉인권 · 라엔 지원\nF 첫 봉인 / 튜토리얼 잔영은 사라지지 않습니다."
+               : StoryEncounter::AdvancedCapture(remnant.boss)
+                   ? "고급 봉인권 " + std::to_string(levelOne.tickets[2]) + "장 · T 선택\n" +
+                         (levelOne.selectedTicket == 2 ? "F 포획 / X 정화"
+                                                       : "고급 봉인권을 선택하세요.")
                    : std::string("T 선택 · ") + tickets[levelOne.selectedTicket] + " " +
                          std::to_string(levelOne.tickets[levelOne.selectedTicket]) +
                          "장\nF 포획 / X 정화";

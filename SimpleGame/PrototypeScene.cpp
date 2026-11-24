@@ -220,6 +220,7 @@ void Prototype::SynchronizeScene()
     BindCemeteryRoom();
     BindGarCourt();
     BindCityEntrance();
+    BindStoryArenas();
 
     auto bind = [this](const std::string& id,
                        const std::string& parent,
@@ -621,8 +622,14 @@ void Prototype::SynchronizeScene()
                 Wisp(capturedSpirit, {p.x, p.y}, &static_cast<const ModelActor&>(node).modelState);
             });
 
+    const auto* occupiedRoom = StoryRoom::At(player);
     for (const auto& enemy : levelOne.enemies)
     {
+        if (occupiedRoom && !StoryRoom::Contains(*occupiedRoom, enemy.position))
+            continue;
+        if (enemy.health <= 0 || (enemy.boss == StoryEncounter::EaterBoss && enemy.weakened &&
+                                  storyScene == StoryScene::RoomVictory && storySceneTime < 2.8f))
+            continue;
         if (!inView(enemy.position, 160, 240, 100))
             continue;
         const std::string id = enemy.boss > 0 ? "boss/" + std::to_string(enemy.boss)
@@ -728,7 +735,18 @@ void Prototype::SynchronizeScene()
         {
             const auto& encounter = StoryEncounter::Get(enemy.boss);
             std::string name = encounter.name;
-            if (enemy.boss == EaterBoss::Encounter && enemy.alerted && !enemy.weakened)
+            if (enemy.weakened && StoryEncounter::AdvancedCapture(enemy.boss))
+            {
+                if (enemy.boss == StoryEncounter::EaterBoss && !levelOne.eaterSealReady)
+                    name += " · 봉인 조사 필요";
+                else
+                    name += " · 고급 봉인권";
+            }
+            else if (enemy.weakened && enemy.boss != StoryEncounter::BellWraith)
+            {
+                name += " · 포획 잔영";
+            }
+            else if (enemy.boss == EaterBoss::Encounter && enemy.alerted && !enemy.weakened)
             {
                 if (enemy.eater.phaseTwo)
                 {
@@ -777,7 +795,9 @@ void Prototype::SynchronizeScene()
             {
                 name += " · 주령 봉쇄 준비";
             }
-            const float elevation = enemy.weakened ? 78.f : encounter.size + 27;
+            const float elevation =
+                enemy.weakened ? (StoryEncounter::AdvancedCapture(enemy.boss) ? 112.f : 78.f)
+                               : encounter.size + 27;
             bind(id + "/label",
                  "enemies",
                  enemy.position,

@@ -939,28 +939,58 @@ void Prototype::DrawEnemy(const EnemyVisual& enemy, CharacterModel::State* state
     {
         const float fade = enemy.remnantTime < 0 ? 1.f : (std::min)(1.f, enemy.remnantTime / 10.f);
         const float bob = std::sin(time * 3) * 4;
-        r.Ellipse(p.x, p.y, 20, 7, Color(.3f, .8f, .75f, .18f * fade));
+        const bool advanced = StoryEncounter::AdvancedCapture(enemy.boss);
+        const float size = advanced ? 86.f : 65.f;
+        const float pulse = .65f + .35f * std::sin(time * 3);
+        const Color ring = advanced ? Color(.98f, .72f, .30f, fade) : Color(.38f, .92f, .85f, fade);
+        r.Ellipse(p.x, p.y, advanced ? 35 : 25, advanced ? 13 : 9, ring);
+        r.Ellipse(
+            p.x, p.y, advanced ? 31 : 21, advanced ? 10 : 7, Color(.08f, .17f, .19f, .9f * fade));
+        // Independent highlight: a model or texture failure must not make a remnant invisible.
+        r.Line({p.x, p.y - 4},
+               {p.x, p.y - size - 18},
+               advanced ? 5 : 3,
+               Color(ring.r, ring.g, ring.b, .17f * pulse * fade));
+        for (int i = 0; i < (advanced ? 6 : 3); ++i)
+        {
+            const float a = time * 1.7f + i * 1.0472f;
+            const float rise = std::fmod(time * 14 + i * 19.f, size + 12);
+            r.Ellipse(p.x + std::cos(a) * (advanced ? 24 : 17),
+                      p.y - rise,
+                      2 + pulse,
+                      2 + pulse,
+                      Color(ring.r, ring.g, ring.b, .8f * fade));
+        }
         SpriteAnimation remnant = enemy.animation;
         remnant.moving = false;
         if (DrawSpiritModel(enemy.type,
-                            {p.x, p.y - 8},
-                            55,
+                            {p.x, p.y - 8 + bob},
+                            size,
                             remnant,
-                            Color(.65f, 1, .9f, .6f * fade),
+                            Color(.77f, 1, .96f, .86f * fade),
                             time,
                             -1,
                             state))
         {
             return;
         }
-        spiritSheets[enemy.type].Draw(r,
-                                      {p.x, p.y - 8 + bob},
-                                      55,
-                                      enemy.animation,
-                                      Color(.65f, 1, .9f, .6f * fade),
-                                      width,
-                                      height,
-                                      1.f);
+        if (spiritSheets[enemy.type].Ready())
+        {
+            spiritSheets[enemy.type].Draw(r,
+                                          {p.x, p.y - 8 + bob},
+                                          size,
+                                          remnant,
+                                          Color(.77f, 1, .96f, .86f * fade),
+                                          width,
+                                          height,
+                                          1.f);
+        }
+        else
+        {
+            const Point soul = {p.x, p.y - size * .57f + bob};
+            r.Ellipse(soul.x, soul.y, 14, 21, Color(ring.r, ring.g, ring.b, .45f * fade));
+            r.Ellipse(soul.x, soul.y - 3, 7, 10, Color(.95f, 1.f, .96f, fade));
+        }
         return;
     }
     const auto& encounter = StoryEncounter::Get(enemy.boss);
@@ -1052,8 +1082,11 @@ void Prototype::DrawEnemy(const EnemyVisual& enemy, CharacterModel::State* state
 void Prototype::DrawCombatWarnings()
 {
     const auto& combat = levelOne.combat;
+    const auto* occupiedRoom = StoryRoom::At(player);
     for (const auto& enemy : levelOne.enemies)
     {
+        if (occupiedRoom && !StoryRoom::Contains(*occupiedRoom, enemy.position))
+            continue;
         if (enemy.boss == EaterBoss::Encounter)
         {
             if (enemy.alerted && !enemy.weakened && enemy.health > 0)
