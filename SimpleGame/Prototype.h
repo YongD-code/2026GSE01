@@ -493,6 +493,12 @@ class Prototype
 
     void UpdateChapter()
     {
+        // A repeat fight is independent of the current story objective.
+        if (levelOne.replayBoss != 0)
+        {
+            levelOne.storyTrial = false;
+            return;
+        }
         const auto* quest = chapter.Current();
         levelOne.storyTrial = quest && quest->trigger == "survive";
         if (levelOne.Dead())

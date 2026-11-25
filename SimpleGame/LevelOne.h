@@ -371,14 +371,50 @@ class LevelOne
     int garRecords = 0;
     bool eaterSealReady = false;
     int finishedAdvancedRemnants = 0;
+    int advancedCaptureFailures[2] = {};
     // Session-only arena ownership. Snapshots are taken outside active fights.
-    int arenaBoss = 0;
+    int arenaBoss = 0, replayBoss = 0;
+
+    int AdvancedFailureIndex(int id) const
+    {
+        return id == StoryEncounter::SaintBoss ? 1 : 0;
+    }
+
+    bool CanReplayBoss(int id) const
+    {
+        if (!StoryEncounter::AdvancedCapture(id) || !resolvedBosses.count(id) ||
+            !(finishedAdvancedRemnants & StoryEncounter::AdvancedCaptureBit(id)) ||
+            (id == StoryEncounter::EaterBoss && !eaterSealReady))
+            return false;
+        const int species = StoryEncounter::Get(id).species;
+        return std::none_of(collection.begin(), collection.end(),
+                            [species](const SpiritInstance& member)
+                            {
+                                return member.species == species;
+                            });
+    }
+
+    bool ArenaDefeated(int id) const
+    {
+        if (!resolvedBosses.count(id))
+            return false;
+        return replayBoss != id ||
+               std::any_of(enemies.begin(), enemies.end(), [id](const Enemy& enemy)
+                           {
+                               return enemy.boss == id && enemy.weakened && enemy.health > 0;
+                           });
+    }
 
     float CaptureChance(const Enemy& enemy) const
     {
-        return enemy.boss == 5                               ? 1.f
-               : StoryEncounter::AdvancedCapture(enemy.boss) ? captureRules.bossChance
-                                                             : captureRules.normalChance;
+        if (enemy.boss == 5)
+            return 1.f;
+        if (StoryEncounter::AdvancedCapture(enemy.boss))
+        {
+            const int failures = advancedCaptureFailures[AdvancedFailureIndex(enemy.boss)];
+            return failures >= 4 ? 1.f : (std::min)(1.f, captureRules.bossChance + .2f * failures);
+        }
+        return captureRules.normalChance;
     }
 
     int Capturable(WorldPoint player, bool advancedOnly = false) const
@@ -404,6 +440,9 @@ class LevelOne
     void Resolve(Enemy& enemy, bool purified)
     {
         enemy.health = 0;
+        // A replay only creates a new capture opportunity, never quest/kill/loot rewards.
+        if (enemy.boss == replayBoss && replayBoss != 0 && !enemy.weakened)
+            return;
         if (enemy.weakened && enemy.remnantTime >= -1)
         {
             finishedAdvancedRemnants |= StoryEncounter::AdvancedCaptureBit(enemy.boss);
@@ -503,17 +542,24 @@ class LevelOne
                 rarity = (std::max)(rarity, 3);
             }
             if (StoryEncounter::AdvancedCapture(enemy.boss))
+            {
                 rarity = 4;
+                advancedCaptureFailures[AdvancedFailureIndex(enemy.boss)] = 0;
+            }
             collection.push_back({species, rarity, !first && Roll() < .15f});
             Resolve(enemy, false);
             notice = "포획 성공! 별 " + std::to_string(rarity) +
                      " 개체를 기록했습니다. Tab → 주령에서 확인하세요.";
         }
-        else if (enemy.boss == 4)
+        else if (StoryEncounter::AdvancedCapture(enemy.boss))
         {
-            ++saintRemains;
-            Resolve(enemy, false);
-            notice = "봉인 실패. 성자의 잔재를 얻었습니다. 성유물은 회수할 수 있습니다.";
+            auto& failures = advancedCaptureFailures[AdvancedFailureIndex(enemy.boss)];
+            failures = (std::min)(4, failures + 1);
+            if (enemy.boss == StoryEncounter::SaintBoss && saintRemains == 0)
+                ++saintRemains;
+            notice = "봉인 실패. 다음 성공률 " +
+                     std::to_string(int(std::round(CaptureChance(enemy) * 100))) +
+                     "% · 잔영에 다시 시도하거나 소멸 후 전투장에 재도전하세요.";
         }
         else
         {
@@ -705,6 +751,8 @@ class LevelOne
             Resolve(enemy, !residentOwned);
             if (canCapture)
             {
+                if (replayBoss == enemy.boss && StoryEncounter::AdvancedCapture(enemy.boss))
+                    finishedAdvancedRemnants &= ~StoryEncounter::AdvancedCaptureBit(enemy.boss);
                 const float roll = Roll();
                 enemy.remnantRarity = StoryEncounter::AdvancedCapture(enemy.boss) ? 4
                                       : enemy.boss == 10                          ? 3
@@ -774,7 +822,7 @@ class LevelOne
     template <class Collision>
     void EnsureBoss(int id, WorldPoint home, WorldPoint observer, Collision blocked)
     {
-        if (resolvedBosses.count(id))
+        if (resolvedBosses.count(id) && replayBoss != id)
             return;
         for (const Enemy& enemy : enemies)
             if (enemy.boss == id)

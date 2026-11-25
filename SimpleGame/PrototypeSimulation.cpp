@@ -266,7 +266,7 @@ void Prototype::UpdateSimulation(float dt, bool sprint)
         }
         SyncPopulationHealth();
         // Resolve a simultaneous final hit before showing the defeat screen.
-        if (cemeteryEngaged && levelOne.resolvedBosses.count(1))
+        if (cemeteryEngaged && levelOne.ArenaDefeated(StoryEncounter::EaterBoss))
         {
             levelOne.health = (std::max)(1.f, levelOne.health);
             StartStoryScene(StoryScene::RoomVictory);
@@ -277,7 +277,7 @@ void Prototype::UpdateSimulation(float dt, bool sprint)
             FinishGarDuel();
             return;
         }
-        if (storyArena && levelOne.resolvedBosses.count(storyArena))
+        if (storyArena && levelOne.ArenaDefeated(storyArena))
         {
             CompleteArena();
             return;

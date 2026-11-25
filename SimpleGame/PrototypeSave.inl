@@ -2,7 +2,7 @@
 bool CanSaveProgress() const
 {
     if (titleScreen || openingPlaying || storyScene != StoryScene::None || cemeteryEngaged ||
-        storyArena || garEngaged || levelOne.Dead() || chapter.quests.empty() ||
+        storyArena || garEngaged || levelOne.replayBoss || levelOne.Dead() || chapter.quests.empty() ||
         levelOne.dodgeTime > 0 || levelOne.invulnerability > 0 ||
         levelOne.orderSeal.remaining > 0 || !skillEffects.empty())
     {
@@ -416,6 +416,11 @@ bool LoadProgress(bool startup = false, int slot = 0)
             state.spirit = Population::OpenPoint(state.spirit, outsideWall);
         UpgradeArenaSave(state);
     }
+    // Legacy saves did not retain failure counts. The existing saint reward is
+    // evidence of at least one failure; never infer failures for the other boss.
+    if (state.formatVersion < 15 && state.level.saintRemains > 0 &&
+        state.level.CanReplayBoss(StoryEncounter::SaintBoss))
+        state.level.advancedCaptureFailures[1] = 1;
     const bool recallSavedCompanion =
         !state.controlling && !state.level.collection.empty() &&
         Distance(state.player, state.spirit) > CompanionRecallDistance;

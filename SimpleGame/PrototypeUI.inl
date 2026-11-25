@@ -154,10 +154,14 @@ std::vector<std::string> JournalEntries()
         add(ObjectiveHint());
         if (levelOne.resolvedBosses.count(StoryEncounter::EaterBoss) &&
             !(levelOne.finishedAdvancedRemnants & 1))
-            add("고급 잔영 · 울음 먹는 자 / 공동묘지 북동쪽 봉인 흔적");
+            add("고급 잔영 · 울음 먹는 자 / 공동묘지 묘역 내부");
+        else if (levelOne.CanReplayBoss(StoryEncounter::EaterBoss))
+            add("재도전 · 울음 먹는 자 / 묘역 입구에서 F");
         if (levelOne.resolvedBosses.count(StoryEncounter::SaintBoss) &&
             !(levelOne.finishedAdvancedRemnants & 2))
             add("고급 잔영 · 기도하지 않는 성자 / 예배당 결계문으로 재진입 가능");
+        else if (levelOne.CanReplayBoss(StoryEncounter::SaintBoss))
+            add("재도전 · 기도하지 않는 성자 / 예배당 결계문에서 F");
         if (chapter.step > chapter.Index("C202_SEAL"))
         {
             add("보관 중인 사건 물증 · 부서진 성흔 봉인");
@@ -1050,7 +1054,7 @@ void HUD()
         const float chance = levelOne.CaptureChance(remnant);
         heading = std::string(StoryEncounter::AdvancedCapture(remnant.boss) ? "고급 잔영 · 포획 "
                                                                             : "주령 잔영 · 포획 ") +
-                  std::to_string(int(chance * 100)) + "%";
+                  std::to_string(int(std::round(chance * 100))) + "%";
         heading +=
             levelOne.enemies[weak].remnantTime < 0
                 ? " · 퀘스트 보호"
@@ -1059,7 +1063,7 @@ void HUD()
                    ? "낡은 봉인권 · 라엔 지원\nF 첫 봉인 / 튜토리얼 잔영은 사라지지 않습니다."
                : StoryEncounter::AdvancedCapture(remnant.boss)
                    ? "고급 봉인권 " + std::to_string(levelOne.tickets[2]) + "장 · T 선택\n" +
-                         (levelOne.selectedTicket == 2 ? "F 포획 / X 정화"
+                         (levelOne.selectedTicket == 2 ? "F 포획 / X 정화 · 소멸 시 보스 재도전 가능"
                                                        : "고급 봉인권을 선택하세요.")
                    : std::string("T 선택 · ") + tickets[levelOne.selectedTicket] + " " +
                          std::to_string(levelOne.tickets[levelOne.selectedTicket]) +

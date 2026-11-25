@@ -3,7 +3,8 @@
 
 bool Prototype::CemeteryCleared() const
 {
-    return levelOne.resolvedBosses.count(1) != 0 || chapter.step > chapter.Index("P007");
+    return levelOne.replayBoss != StoryEncounter::EaterBoss &&
+           (levelOne.resolvedBosses.count(1) != 0 || chapter.step > chapter.Index("P007"));
 }
 
 bool Prototype::StoryVisible(const StoryLayout::Site& site) const
@@ -652,7 +653,7 @@ bool Prototype::InteractArena()
             if (levelOne.resolvedBosses.count(room.encounter) &&
                 Distance(player, room.outside) < 65)
             {
-                EnterArena(room, false);
+                EnterArena(room, levelOne.CanReplayBoss(room.encounter));
                 return true;
             }
         }
@@ -671,6 +672,18 @@ void Prototype::EnterArena(const StoryRoom::Definition& room, bool combat)
     spirit = {player.x + 35, player.y - 20};
     if (!combat)
         return;
+    if (levelOne.CanReplayBoss(room.encounter))
+    {
+        levelOne.replayBoss = room.encounter;
+        levelOne.enemies.erase(std::remove_if(levelOne.enemies.begin(),
+                                              levelOne.enemies.end(),
+                                              [&room](const LevelOne::Enemy& enemy)
+                                              {
+                                                  return enemy.boss == room.encounter &&
+                                                         enemy.health <= 0;
+                                              }),
+                               levelOne.enemies.end());
+    }
     for (auto& enemy : levelOne.enemies)
     {
         if (enemy.boss == 0 && !enemy.weakened && StoryRoom::Contains(room, enemy.position, 16))
@@ -694,6 +707,7 @@ void Prototype::EnterArena(const StoryRoom::Definition& room, bool combat)
     if (!enemy || enemy->weakened)
     {
         storyArena = levelOne.arenaBoss = 0;
+        levelOne.replayBoss = 0;
         player = spirit = camera = room.outside;
         Say("결계 입구", "전투 공간을 준비하지 못했습니다. 다시 시도하세요.");
         return;
@@ -705,7 +719,7 @@ void Prototype::EnterArena(const StoryRoom::Definition& room, bool combat)
 
 void Prototype::CompleteArena()
 {
-    if (!storyArena || !levelOne.resolvedBosses.count(storyArena) || storyScene != StoryScene::None)
+    if (!storyArena || !levelOne.ArenaDefeated(storyArena) || storyScene != StoryScene::None)
         return;
     levelOne.health = (std::max)(1.f, levelOne.health);
     levelOne.EnsureAdvancedRemnant(storyArena, arenaFocus);
@@ -732,7 +746,7 @@ void Prototype::CompleteArena()
 void Prototype::RetryArena()
 {
     const auto* room = StoryRoom::ForEncounter(storyArena);
-    if (!room || levelOne.resolvedBosses.count(storyArena))
+    if (!room || levelOne.ArenaDefeated(storyArena))
         return;
     const int encounter = storyArena;
     levelOne.enemies.erase(std::remove_if(levelOne.enemies.begin(),
@@ -751,6 +765,7 @@ void Prototype::RetryArena()
                                               }),
                                levelOne.projectiles.end());
     storyArena = levelOne.arenaBoss = 0;
+    levelOne.replayBoss = 0;
     levelOne.orderSeal = {};
     ResetControls();
     levelOne.health = levelOne.MaximumHealth();
@@ -831,7 +846,8 @@ void Prototype::CompareSaintSeal()
 LevelOne::Enemy* Prototype::SaintAtSeal()
 {
     const auto* quest = chapter.Current();
-    if (!chapter.saintSealUnderstood || !quest || quest->id != "C108")
+    if (!chapter.saintSealUnderstood ||
+        (levelOne.replayBoss != StoryEncounter::SaintBoss && (!quest || quest->id != "C108")))
     {
         return nullptr;
     }
@@ -910,6 +926,11 @@ bool Prototype::InteractStoryEvent()
     {
         EnterCemetery();
     }
+    else if (!cemeteryEngaged && !controlling &&
+             levelOne.CanReplayBoss(StoryEncounter::EaterBoss))
+    {
+        EnterCemetery();
+    }
     else if (!CemeteryCleared())
     {
         Say("봉인된 묘역",
@@ -928,6 +949,18 @@ void Prototype::EnterCemetery()
     // Keep the checkpoint outside the encounter. Saving can fail without taking
     // away the in-session retry path or overwriting another slot.
     SaveProgress(false);
+    if (levelOne.CanReplayBoss(StoryEncounter::EaterBoss))
+    {
+        levelOne.replayBoss = StoryEncounter::EaterBoss;
+        levelOne.enemies.erase(std::remove_if(levelOne.enemies.begin(),
+                                              levelOne.enemies.end(),
+                                              [](const LevelOne::Enemy& enemy)
+                                              {
+                                                  return enemy.boss == StoryEncounter::EaterBoss &&
+                                                         enemy.health <= 0;
+                                              }),
+                               levelOne.enemies.end());
+    }
     ClearInput();
     controlling = false;
     levelOne.damageSpirit = -1;
@@ -950,6 +983,7 @@ void Prototype::EnterCemetery()
     if (boss == levelOne.enemies.end())
     {
         levelOne.arenaBoss = 0;
+        levelOne.replayBoss = 0;
         player = CemeteryRoom::Outside();
         spirit = player;
         Say("묘역", "전투 장소를 준비하지 못했습니다. 입구에서 다시 시도하세요.");
@@ -963,7 +997,7 @@ void Prototype::EnterCemetery()
 
 void Prototype::RetryCemetery()
 {
-    if (!cemeteryEngaged || CemeteryCleared())
+    if (!cemeteryEngaged || levelOne.ArenaDefeated(StoryEncounter::EaterBoss))
     {
         return;
     }
@@ -1005,6 +1039,7 @@ void Prototype::ResetStoryEvent()
     arenaFocus = {};
     shrineIntroShown = false;
     levelOne.arenaBoss = 0;
+    levelOne.replayBoss = 0;
     levelOne.projectiles.erase(std::remove_if(levelOne.projectiles.begin(),
                                               levelOne.projectiles.end(),
                                               [](const LevelOne::Projectile& shot)
@@ -1199,9 +1234,13 @@ void Prototype::FinishStoryScene()
     }
     else if (finished == StoryScene::RoomVictory)
     {
+        const bool replay = levelOne.replayBoss == StoryEncounter::EaterBoss;
         levelOne.EnsureAdvancedRemnant(StoryEncounter::EaterBoss, cemeteryBossPosition);
         cemeteryEngaged = false;
         levelOne.arenaBoss = 0;
+        levelOne.replayBoss = 0;
+        if (replay)
+            Say("재도전 성공", "울음 먹는 자의 잔영이 다시 나타났습니다. 고급 봉인권으로 포획하세요.");
         if (quest && quest->id == "P007" && levelOne.resolvedBosses.count(1))
         {
             AdvanceChapter();
@@ -1261,7 +1300,13 @@ void Prototype::FinishStoryScene()
     else if (finished == StoryScene::ArenaVictory)
     {
         const auto* room = StoryRoom::ForEncounter(storyArena);
-        if (room && quest && quest->id == room->quest && levelOne.resolvedBosses.count(storyArena))
+        if (room && levelOne.replayBoss == storyArena && levelOne.ArenaDefeated(storyArena))
+        {
+            storyArena = levelOne.arenaBoss = levelOne.replayBoss = 0;
+            Say("재도전 성공", "보스 잔영을 다시 포획하거나 귀환문으로 나갈 수 있습니다.");
+            autoSaveTime = 30;
+        }
+        else if (room && quest && quest->id == room->quest && levelOne.resolvedBosses.count(storyArena))
         {
             storyArena = levelOne.arenaBoss = 0;
             AdvanceChapter();
@@ -1469,7 +1514,12 @@ void Prototype::BindStoryArenas()
             };
         };
         if (showOutside)
-            bindPortal(room.outside, "entrance", room.name, false);
+        {
+            const std::string title = levelOne.CanReplayBoss(room.encounter)
+                                          ? std::string(room.name) + " · F 재도전"
+                                          : room.name;
+            bindPortal(room.outside, "entrance", title, false);
+        }
         if (!showRoom)
             continue;
         scene.Ensure(root, "world");
@@ -1956,7 +2006,11 @@ void Prototype::BindCemeteryRoom()
     {
         if (Distance(player, CemeteryRoom::Gate()) < 220)
         {
-            DrawWorldLabel(CemeteryRoom::Gate(), 94, "울음을 삼킨 묘역", Color(.85f, .76f, .58f));
+            DrawWorldLabel(CemeteryRoom::Gate(), 94,
+                           levelOne.CanReplayBoss(StoryEncounter::EaterBoss) && !cemeteryEngaged
+                               ? "울음을 삼킨 묘역 · F 재도전"
+                               : "울음을 삼킨 묘역",
+                           Color(.85f, .76f, .58f));
         }
     };
     if (storyScene == StoryScene::RoomVictory && storySceneTime < 2.8f)

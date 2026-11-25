@@ -15,7 +15,7 @@
 class SaveGame
 {
   public:
-    static constexpr int CurrentVersion = 14;
+    static constexpr int CurrentVersion = 15;
 
     struct State
     {
@@ -241,6 +241,10 @@ class SaveGame
         if (version >= 14)
         {
             a.Fields(l.eaterSealReady, l.finishedAdvancedRemnants);
+        }
+        if (version >= 15)
+        {
+            a.Fields(l.advancedCaptureFailures[0], l.advancedCaptureFailures[1]);
         }
         std::string rng;
         if (!a.reading)
@@ -677,6 +681,10 @@ class SaveGame
         }
         const auto& l = s.level;
         const auto& c = s.chapter;
+        if (s.formatVersion >= 15 &&
+            (!Number(l.advancedCaptureFailures[0], 0, 4) ||
+             !Number(l.advancedCaptureFailures[1], 0, 4)))
+            return false;
         const int orderFight = authored.Index("C201");
         const bool beforeOrderFight = c.step < orderFight;
         const auto defeatedGuards = l.resolvedBosses.count(StoryEncounter::OrderSwordsman) +
