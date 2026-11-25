@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
+#include <functional>
 #include <locale>
 #include <mutex>
 #include <sstream>
@@ -108,7 +109,7 @@ class Publisher
     const Config config;
     std::mutex mutex;
     std::condition_variable ready;
-    std::string pending;
+    std::function<std::string()> pending;
     bool stopping = false;
     std::thread worker;
 
@@ -132,20 +133,31 @@ class Publisher
         bool lastFailed = false;
         for (;;)
         {
-            std::string message;
+            std::function<std::string()> snapshot;
             {
                 std::unique_lock<std::mutex> lock(mutex);
                 ready.wait(lock,
                            [this]
                            {
-                               return stopping || !pending.empty();
+                               return stopping || bool(pending);
                            });
-                if (pending.empty() && stopping)
+                if (!pending && stopping)
                 {
                     break;
                 }
-                message.swap(pending);
+                snapshot.swap(pending);
             }
+            std::string message;
+            try
+            {
+                message = snapshot();
+            }
+            catch (...)
+            {
+                continue;
+            }
+            if (message.empty())
+                continue;
             HINTERNET request = connection
                                     ? WinHttpOpenRequest(connection,
                                                          L"POST",
@@ -226,7 +238,7 @@ class Publisher
         worker.join();
     }
 
-    void Submit(std::string message)
+    void Submit(std::function<std::string()> snapshot)
     {
         if (!config.enabled)
         {
@@ -234,7 +246,7 @@ class Publisher
         }
         {
             std::lock_guard<std::mutex> lock(mutex);
-            pending = std::move(message);
+            pending = std::move(snapshot);
         }
         ready.notify_one();
     }

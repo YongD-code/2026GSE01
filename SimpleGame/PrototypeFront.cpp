@@ -232,6 +232,7 @@ void Prototype::DrawOpening()
 
 void Prototype::OpenSlots(SlotMode mode)
 {
+    FinishAutomaticSave(true);
     ClearInput();
     slotMode = mode;
     overwriteConfirm = false;

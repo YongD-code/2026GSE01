@@ -34,8 +34,63 @@ void ProgressNotice(const std::string& text)
     saveStatusTime = 6;
 }
 
-bool SaveProgress(bool manual, int slot = 0)
+bool StartAutomaticSave(SaveGame::State snapshot, int slot)
 {
+    try
+    {
+        automaticSaveJob = std::async(std::launch::async,
+                                      [snapshot = std::move(snapshot), slot]() mutable
+                                      {
+                                          const Chapter authored = snapshot.chapter;
+                                          return SaveGame::Write(std::move(snapshot), authored, slot);
+                                      });
+        return true;
+    }
+    catch (...)
+    {
+        automaticSaveAllowed = false;
+        ProgressNotice("자동 저장을 시작하지 못했습니다. F5로 재시도하세요.");
+        return false;
+    }
+}
+
+void FinishAutomaticSave(bool wait = false)
+{
+    while (automaticSaveJob.valid())
+    {
+        if (!wait && automaticSaveJob.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+            return;
+        bool success = false;
+        try
+        {
+            success = automaticSaveJob.get();
+        }
+        catch (...)
+        {
+            success = false;
+        }
+        automaticSaveAllowed = success;
+        if (!success)
+        {
+            queuedAutomaticSave.reset();
+            ProgressNotice("저장 실패 · 기존 기록 유지. F5로 재시도하세요.");
+            return;
+        }
+        if (!queuedAutomaticSave)
+        {
+            ProgressNotice("진행을 자동 저장했습니다.");
+            return;
+        }
+        auto next = std::move(*queuedAutomaticSave);
+        queuedAutomaticSave.reset();
+        if (!StartAutomaticSave(std::move(next.snapshot), next.slot) || !wait)
+            return;
+    }
+}
+
+bool SaveProgress(bool manual, int slot = 0, bool synchronous = false)
+{
+    FinishAutomaticSave(manual || synchronous);
     if (slot == 0)
         slot = activeSlot;
     if (slot < 1 || slot > 3)
@@ -102,6 +157,17 @@ bool SaveProgress(bool manual, int slot = 0)
         {
             state.level.camps[enemy.camp].health[enemy.slot] = enemy.health;
         }
+    }
+    if (!manual && !synchronous)
+    {
+        // Keep at most one newer checkpoint while an older write is in flight.
+        if (automaticSaveJob.valid())
+            queuedAutomaticSave.emplace(QueuedSave{std::move(state), slot});
+        else if (!StartAutomaticSave(std::move(state), slot))
+            return false;
+        tutorialsSeenBySlot[slot - 1] = tutorials.shown;
+        autoSaveTime = 0;
+        return true;
     }
     if (!SaveGame::Write(std::move(state), chapter, slot))
     {
@@ -225,6 +291,7 @@ void UpgradeArenaSave(SaveGame::State& state)
 
 bool LoadProgress(bool startup = false, int slot = 0)
 {
+    FinishAutomaticSave(true);
     if (slot == 0)
         slot = activeSlot;
     if (!startup && !levelOne.Dead() && !CanSaveProgress())

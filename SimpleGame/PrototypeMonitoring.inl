@@ -5,6 +5,23 @@ unsigned long long monitorSequence = 0;
 const std::string monitorSession =
     std::to_string(GetCurrentProcessId()) + "-" + std::to_string(Monitoring::Timestamp());
 
+struct MonitoringSnapshot
+{
+    Population population;
+    Chapter chapter;
+    std::vector<LevelOne::Enemy> enemies;
+    std::array<NpcAppearance::Definition, StoryLayout::NpcCount> appearances;
+    WorldPoint player;
+    float health = 0;
+    bool inWorld = false, controlling = false, dialoguePending = false, controlsActive = false;
+    int talkingResident = -1, nearbyResidentId = -1;
+    const StoryLayout::Site* nearby = nullptr;
+    const char* mode = "title";
+    std::string speaker, objective, session;
+    unsigned long long sequence = 0;
+    long long timestamp = 0;
+};
+
 void PublishMonitoring()
 {
     const auto& settings = monitorPublisher.Settings();
@@ -18,13 +35,58 @@ void PublishMonitoring()
         return;
     }
     nextMonitorUpdate = now + std::chrono::seconds(1);
-    const bool inWorld = !titleScreen && !openingPlaying;
-    const char* mode = openingPlaying                                           ? "opening"
-                       : titleScreen                                            ? "title"
-                       : levelOne.Dead()                                        ? "dead"
-                       : (pauseMenu || journal || slotMode != SlotMode::Closed) ? "paused"
-                       : (dialoguePending || chapter.choicePending)             ? "dialogue"
-                                                                                : "playing";
+    MonitoringSnapshot snapshot;
+    snapshot.inWorld = !titleScreen && !openingPlaying;
+    snapshot.mode = openingPlaying                                           ? "opening"
+                    : titleScreen                                            ? "title"
+                    : levelOne.Dead()                                        ? "dead"
+                    : (pauseMenu || journal || slotMode != SlotMode::Closed) ? "paused"
+                    : (dialoguePending || chapter.choicePending)             ? "dialogue"
+                                                                             : "playing";
+    snapshot.population.people = population.people;
+    snapshot.population.society = population.society;
+    snapshot.chapter = chapter;
+    snapshot.enemies = levelOne.enemies;
+    snapshot.player = player;
+    snapshot.health = levelOne.health;
+    snapshot.controlling = controlling;
+    snapshot.dialoguePending = dialoguePending;
+    snapshot.controlsActive = ControlsActive();
+    snapshot.talkingResident = talkingResident;
+    snapshot.speaker = speaker;
+    snapshot.session = monitorSession;
+    snapshot.sequence = ++monitorSequence;
+    snapshot.timestamp = Monitoring::Timestamp();
+    snapshot.nearby = snapshot.inWorld ? NearbyStory() : nullptr;
+    if (snapshot.inWorld && !snapshot.nearby && snapshot.controlsActive)
+    {
+        if (const auto* resident = NearbyResident())
+            snapshot.nearbyResidentId = resident->id;
+    }
+    if (const auto* quest = chapter.Current())
+        snapshot.objective = StoryObjectiveText(*quest);
+    for (int index = 0; index < StoryLayout::NpcCount; ++index)
+        snapshot.appearances[index] = models.npcDirect
+                                          ? models.catalog.Story(index, NpcAppearance::Story(index))
+                                          : NpcAppearance::Story(index);
+    monitorPublisher.Submit([snapshot = std::move(snapshot), settings]()
+                            {
+                                return SerializeMonitoring(snapshot, settings);
+                            });
+}
+
+static std::string SerializeMonitoring(const MonitoringSnapshot& snapshot,
+                                       const Monitoring::Config& settings)
+{
+    const auto& population = snapshot.population;
+    const auto& chapter = snapshot.chapter;
+    const bool inWorld = snapshot.inWorld;
+    const bool controlling = snapshot.controlling;
+    const bool dialoguePending = snapshot.dialoguePending;
+    const int talkingResident = snapshot.talkingResident;
+    const auto& speaker = snapshot.speaker;
+    const auto& player = snapshot.player;
+    const auto* nearby = snapshot.nearby;
     constexpr int RegionCount = World::VillageCount + 4;
     std::array<const char*, RegionCount> regionIds, regionNames;
     for (int village = 0; village < World::VillageCount; ++village)
@@ -107,9 +169,6 @@ void PublishMonitoring()
         vacantHomes[house.village] += houseOwners[house.id] == -1;
     }
     const auto* quest = chapter.Current();
-    const auto* nearby = inWorld ? NearbyStory() : nullptr;
-    const auto* nearbyResident =
-        inWorld && !nearby && ControlsActive() ? NearbyResident() : nullptr;
     std::ostringstream npcs, monsters;
     npcs.imbue(std::locale::classic());
     monsters.imbue(std::locale::classic());
@@ -149,9 +208,7 @@ void PublishMonitoring()
         npcs << "{\"id\":" << Monitoring::Quote(StoryLayout::NpcSprites()[index].id)
              << ",\"name\":" << Monitoring::Quote(first ? first->name : "미등록 NPC")
              << ",\"part_indices\":"
-             << partIndices(models.npcDirect
-                                ? models.catalog.Story(index, NpcAppearance::Story(index))
-                                : NpcAppearance::Story(index))
+             << partIndices(snapshot.appearances[index])
              << ",\"status\":" << Monitoring::Quote(status)
              << ",\"active\":" << (active ? "true" : "false")
              << ",\"home_region\":" << Monitoring::Quote(World::VillageId(0))
@@ -159,7 +216,7 @@ void PublishMonitoring()
              << ",\"home_address\":" << Monitoring::Quote(VillageLayout::Address(index))
              << ",\"health\":null,\"quest_target\":" << (objective ? "true" : "false")
              << ",\"interactable\":"
-             << (active && active == nearby && !controlling && ControlsActive() ? "true" : "false")
+             << (active && active == nearby && !controlling && snapshot.controlsActive ? "true" : "false")
              << ",\"site_id\":" << (active ? Monitoring::Quote(active->id) : "null")
              << ",\"position\":" << (active ? position(active->position) : "null") << ",\"region\":"
              << (active ? Monitoring::Quote(regionIds[regionOf(active->position)]) : "null") << '}';
@@ -214,15 +271,17 @@ void PublishMonitoring()
              << ",\"mail_id\":"
              << (npc.mailId >= 0 ? Monitoring::Quote("letter-" + std::to_string(npc.mailId))
                                  : "null")
-             << ",\"quest_target\":" << (ResidentQuestTarget(npc.id) ? "true" : "false")
-             << ",\"interactable\":" << (nearbyResident == &npc ? "true" : "false")
+             << ",\"quest_target\":"
+             << (quest && quest->trigger == "talk:resident-" + std::to_string(npc.id) ? "true"
+                                                                                     : "false")
+             << ",\"interactable\":" << (snapshot.nearbyResidentId == npc.id ? "true" : "false")
              << ",\"destination\":" << position(npc.destination)
              << ",\"position\":" << (inWorld ? position(npc.position) : "null")
              << ",\"region\":" << (inWorld ? Monitoring::Quote(regionIds[region]) : "null") << '}';
     }
     if (inWorld)
     {
-        for (const auto& enemy : levelOne.enemies)
+        for (const auto& enemy : snapshot.enemies)
         {
             if (enemy.health <= 0)
             {
@@ -251,7 +310,7 @@ void PublishMonitoring()
                                                                                      : "hover")
                      << ",\"boss\":" << enemy.boss << ",\"species_name\":"
                      << Monitoring::Quote(enemy.boss ? StoryEncounter::Get(enemy.boss).name
-                                                     : SpiritName(enemy.type))
+                                                     : SpiritCatalog::Get(enemy.type).name)
                      << ",\"health\":" << number(enemy.weakened ? 0.f : enemy.health)
                      << ",\"maximum\":" << number(enemy.maximum) << ",\"status\":"
                      << Monitoring::Quote(enemy.weakened    ? "remnant"
@@ -268,17 +327,17 @@ void PublishMonitoring()
          << Monitoring::Quote(settings.gameId)
          << ",\"game_name\":" << Monitoring::Quote(settings.gameName)
          << ",\"source_id\":" << Monitoring::Quote(settings.sourceId)
-         << ",\"session\":" << Monitoring::Quote(monitorSession)
-         << ",\"sequence\":" << ++monitorSequence << ",\"timestamp_ms\":" << Monitoring::Timestamp()
-         << ",\"mode\":" << Monitoring::Quote(mode)
+         << ",\"session\":" << Monitoring::Quote(snapshot.session)
+         << ",\"sequence\":" << snapshot.sequence << ",\"timestamp_ms\":" << snapshot.timestamp
+         << ",\"mode\":" << Monitoring::Quote(snapshot.mode)
          << ",\"scope\":\"loaded_entities\",\"player\":{\"position\":" << position(player)
-         << ",\"health\":" << number(levelOne.health)
+         << ",\"health\":" << number(snapshot.health)
          << ",\"controlling_spirit\":" << (controlling ? "true" : "false") << "},\"quest\":";
     if (inWorld && quest)
     {
         json << "{\"id\":" << Monitoring::Quote(quest->id)
              << ",\"title\":" << Monitoring::Quote(quest->title)
-             << ",\"objective\":" << Monitoring::Quote(StoryObjectiveText(*quest)) << '}';
+             << ",\"objective\":" << Monitoring::Quote(snapshot.objective) << '}';
     }
     else
     {
@@ -398,5 +457,5 @@ void PublishMonitoring()
     json << "],\"society\":{\"elapsed_seconds\":" << population.society.clock
          << ",\"letters_delivered\":" << population.society.delivered
          << ",\"migrations\":" << population.society.migrations << "}}";
-    monitorPublisher.Submit(json.str());
+    return json.str();
 }

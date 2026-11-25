@@ -25,6 +25,8 @@
 #include <string>
 #include <vector>
 #include <sstream>
+#include <future>
+#include <optional>
 
 // Authored starting village surrounded by deterministic streamed chunks.
 class Prototype
@@ -84,6 +86,13 @@ class Prototype
     bool automaticSaveAllowed = true;
     float autoSaveTime = 0, saveStatusTime = 0;
     std::string saveStatus = "자동 저장 대기";
+    std::future<bool> automaticSaveJob;
+    struct QueuedSave
+    {
+        SaveGame::State snapshot;
+        int slot;
+    };
+    std::optional<QueuedSave> queuedAutomaticSave;
     Tutorials::History tutorials;
     std::array<Tutorials::Mask, 3> tutorialsSeenBySlot = {};
     int activeTutorial = -1;
@@ -1008,8 +1017,9 @@ class Prototype
 
     void SaveBeforeClose()
     {
+        FinishAutomaticSave(true);
         if (!titleScreen && !skipExitSave && automaticSaveAllowed && CanSaveProgress() &&
-            !SaveProgress(false))
+            !SaveProgress(false, activeSlot, true))
         {
             std::cerr << "종료 저장 실패: 마지막 저장 기록을 유지합니다." << std::endl;
         }

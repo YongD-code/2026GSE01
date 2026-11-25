@@ -1147,6 +1147,7 @@ void Prototype::SynchronizeScene()
 
 void Prototype::Update(float dt, bool sprint)
 {
+    FinishAutomaticSave();
     requestedSprint = sprint;
     const bool presentationOnly = titleScreen || openingPlaying;
     UpdatePresentation(dt);
