@@ -112,7 +112,16 @@ std::vector<std::string> JournalEntries()
             std::to_string(int(levelOne.Range())));
         add("수집 · 자동 흡수 범위 " + std::to_string(int(levelOne.MagnetRange())) + " / 처치 " +
             std::to_string(levelOne.kills));
-        add("기본 공격 · 좌클릭 / 커서 방향 연사");
+        if (captured && levelOne.ValidSpirit(selectedCompanion))
+        {
+            const auto& profile = SpiritCatalog::Combat(levelOne.collection[selectedCompanion].species);
+            add(std::string("동행 · ") + profile.role + " / 공격력 " +
+                std::to_string(int(std::round(levelOne.SpiritPower(selectedCompanion)))) +
+                " / 주령 강화 +" + std::to_string(levelOne.spiritRank));
+            add(std::string("주령 기본 공격 · ") + profile.basic);
+            add(std::string("고유 능력 · ") + profile.passive);
+        }
+        add("기본 공격 · 좌클릭 / 커서 방향 공격");
         add(std::string("주인공 외형 · ") +
             (useProtagonistModel && protagonistModel.Ready() ? "입체 모델" : "기존 외형") +
             " / ESC 캐릭터 메뉴에서 전환");
@@ -970,12 +979,20 @@ void HUD()
             controlling ? levelOne.collection[selectedCompanion].health : levelOne.health;
         const float shownMaximum = controlling ? 100.f : levelOne.MaximumHealth();
         const bool companionSealed = levelOne.orderSeal.Blocks(selectedCompanion);
-        const std::string status =
+        std::string status =
             companionSealed
                 ? "동행 주령 봉쇄 · " +
                       std::to_string(int(std::ceil(levelOne.orderSeal.remaining))) + "초"
             : controlling ? "주령 조종 · 본체 무적"
                           : "성장 " + std::to_string(levelOne.level);
+        if (controlling && !companionSealed && levelOne.ValidSpirit(selectedCompanion))
+        {
+            const auto& member = levelOne.collection[selectedCompanion];
+            if (member.species == SpiritCatalog::Pilgrim)
+                status = "주령 조종 · 연속 타격 " + std::to_string(member.basicChain) + "/3";
+            else if (member.species == SpiritCatalog::Hands)
+                status = "주령 조종 · 반격 충전 " + std::to_string(member.guardCharge) + "/3";
+        }
         Panel(20, 20, hpw, 112);
         r.Text(34, 43, status, gold);
         r.Text(34,
@@ -992,12 +1009,20 @@ void HUD()
                                  : float(levelOne.experience) / levelOne.RequiredExperience()),
                4,
                gold);
-        r.Rect(34,
-               115,
-               (hpw - 28) *
-                   (1.f - (std::min)(1.f, levelOne.dodgeCooldown / levelOne.combat.dodgeWait)),
-               4,
-               Color(.3f, .75f, .9f));
+        if (controlling && levelOne.ValidSpirit(selectedCompanion))
+        {
+            const auto& member = levelOne.collection[selectedCompanion];
+            const int charge = member.species == SpiritCatalog::Pilgrim ? member.basicChain
+                               : member.species == SpiritCatalog::Hands ? member.guardCharge : -1;
+            if (charge >= 0)
+                for (int i = 0; i < 3; ++i)
+                    r.Rect(34 + i * (hpw - 28) / 3, 115, (hpw - 28) / 3 - 3, 4,
+                           i < charge ? Color(1.f, .68f, .22f) : Color(.25f, .21f, .24f));
+        }
+        else
+            r.Rect(34, 115, (hpw - 28) *
+                       (1.f - (std::min)(1.f, levelOne.dodgeCooldown / levelOne.combat.dodgeWait)),
+                   4, Color(.3f, .75f, .9f));
     }
     if (hudVisible)
     {

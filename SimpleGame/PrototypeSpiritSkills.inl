@@ -139,7 +139,7 @@ void UpdateSpiritQ(SkillEffect& effect, float dt)
                              : effect.set == 2 ? 1.3f
                              : effect.set == 3 ? 2.7f
                                                : 1.1f;
-        levelOne.DamageEnemy(enemy, levelOne.Damage() * factor, effect.origin, true);
+        SkillHit(effect, enemy, factor, true);
         if (effect.impactAge > .12f)
         {
             effect.impacts.clear();

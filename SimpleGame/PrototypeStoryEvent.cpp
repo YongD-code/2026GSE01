@@ -544,6 +544,8 @@ void Prototype::FinishGarDuel()
     levelOne.damageSpirit = -1;
     spirit = player;
     skillEffects.clear();
+    levelOne.basicStrikes.clear();
+    levelOne.blessing = {};
     levelOne.projectiles.erase(std::remove_if(levelOne.projectiles.begin(),
                                               levelOne.projectiles.end(),
                                               [](const LevelOne::Projectile& shot)
@@ -1102,6 +1104,8 @@ void Prototype::StartStoryScene(StoryScene kind)
     pauseMenu = journal = false;
     ClearInput();
     skillEffects.clear();
+    levelOne.basicStrikes.clear();
+    levelOne.blessing = {};
     levelOne.projectiles.erase(std::remove_if(levelOne.projectiles.begin(),
                                               levelOne.projectiles.end(),
                                               [](const LevelOne::Projectile& shot)

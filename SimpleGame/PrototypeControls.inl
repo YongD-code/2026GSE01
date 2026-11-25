@@ -15,7 +15,23 @@ struct SkillEffect
     int species = -1;
     std::vector<int> meadow;
     std::array<float, 3> branchEnds = {{1, 1, 1}};
+    float spiritDamage = 0;
+    bool passiveTriggered = false;
 };
+
+void SkillHit(const SkillEffect& effect, LevelOne::Enemy& enemy, float factor, bool heavy,
+              bool feedback = true)
+{
+    if (effect.set > 0 && levelOne.ValidSpirit(effect.caster))
+    {
+        const float damage = effect.spiritDamage > 0 ? effect.spiritDamage
+                                                    : levelOne.SpiritPower(effect.caster);
+        levelOne.SpiritHit(enemy, damage * factor, effect.origin, effect.caster, false, false,
+                          heavy, feedback);
+    }
+    else
+        levelOne.DamageEnemy(enemy, levelOne.Damage() * factor, effect.origin, heavy, feedback);
+}
 
 bool IsStagQ(const SkillEffect& effect) const
 {
@@ -180,6 +196,10 @@ void UpdateBufferedCommand(float dt)
 float skillTimers[SpiritCatalog::SkillSetCount][4] = {};
 float spiritHasteTime = 0;
 float spiritCastPose = 0;
+float companionEngagementTime = 0;
+WorldPoint companionEngagementGoal = {};
+int companionEngagementIndex = -1;
+bool companionEngaged = false;
 Facing spiritCastFacing = Facing::South;
 std::vector<SkillEffect> skillEffects;
 unsigned long long nextSkillId = 1;
@@ -267,9 +287,19 @@ void ResetControls(bool restoring = false)
     bufferedCommand.action = -1;
     spiritHasteTime = 0;
     spiritCastPose = 0;
+    companionEngagementTime = 0;
+    companionEngagementIndex = -1;
+    companionEngaged = false;
     purpleShake = 0;
     domainShake = 0;
     skillEffects.clear();
+    levelOne.basicStrikes.clear();
+    levelOne.blessing = {};
+    for (auto& member : levelOne.collection)
+    {
+        member.basicChain = member.guardCharge = 0;
+        member.chainTime = 0;
+    }
     levelOne.hitFeedback.clear();
     levelOne.hitStop = levelOne.hitStopGuard = 0;
     ResetCharacterPresentation();
@@ -388,6 +418,9 @@ void ReturnToBody()
 void ResetCompanionRecallState()
 {
     spiritHasteTime = spiritCastPose = 0;
+    companionEngagementTime = 0;
+    companionEngagementIndex = -1;
+    companionEngaged = false;
     // Grounded stag fields remain at their cast position after the spirit returns.
     skillEffects.erase(
         std::remove_if(skillEffects.begin(),
@@ -707,13 +740,26 @@ void BasicAttack(bool buffer = false)
     {
         return;
     }
-    levelOne.projectiles.push_back(
-        {origin,
-         {(target.x - origin.x) / distance * 440, (target.y - origin.y) / distance * 440},
-         levelOne.Range(),
-         levelOne.Damage(),
-         false});
-    levelOne.cooldown = levelOne.Interval();
+    if (controlling)
+    {
+        if (!levelOne.ValidSpirit(selectedCompanion) || levelOne.orderSeal.Blocks(selectedCompanion) ||
+            levelOne.collection[selectedCompanion].health <= 0)
+            return;
+        levelOne.SpiritBasicAttack(origin, target, selectedCompanion, false,
+                                   [this](WorldPoint p)
+                                   {
+                                       return Blocked(p);
+                                   });
+        levelOne.cooldown = levelOne.SpiritInterval(selectedCompanion);
+    }
+    else
+    {
+        levelOne.projectiles.push_back(
+            {origin,
+             {(target.x - origin.x) / distance * 440, (target.y - origin.y) / distance * 440},
+             levelOne.Range(), levelOne.Damage(), false});
+        levelOne.cooldown = levelOne.Interval();
+    }
     FaceCast(origin, target);
 }
 
@@ -810,6 +856,7 @@ void CastSkill(int slot)
         auto& effect = skillEffects.back();
         effect.caster = selectedCompanion;
         effect.species = capturedSpirit;
+        effect.spiritDamage = levelOne.SpiritPower(selectedCompanion);
         if (slot == 3)
         {
             if (IsStagR(effect))
@@ -971,6 +1018,19 @@ void UpdateSkills(float dt)
     for (auto& effect : skillEffects)
     {
         effect.age += dt;
+        if (effect.species == SpiritCatalog::Stag && !effect.passiveTriggered)
+        {
+            const float activation = effect.slot == 0 ? StagSkill::Charge
+                                     : effect.slot == 1 ? .6f
+                                     : effect.slot == 2 ? StagSkill::LeapLand
+                                                        : StagSkill::SanctuaryOpening;
+            if (effect.age >= activation)
+            {
+                effect.passiveTriggered = true;
+                levelOne.blessing = {effect.slot == 2 ? effect.target : effect.origin,
+                                     2.f, effect.caster};
+            }
+        }
         if (IsStagR(effect))
         {
             UpdateStagR(effect);
@@ -1118,11 +1178,7 @@ void UpdateSkills(float dt)
                 continue;
             }
             const float factor = effect.slot == 0 ? 2.5f : (effect.slot == 3 ? .45f : 1.2f);
-            levelOne.DamageEnemy(enemy,
-                                 levelOne.Damage() * factor,
-                                 effect.origin,
-                                 effect.slot == 0,
-                                 effect.slot != 3);
+            SkillHit(effect, enemy, factor, effect.slot == 0, effect.slot != 3);
             if (effect.set > 0 && effect.impacts.size() < 8)
             {
                 effect.impacts.push_back(enemy.position);

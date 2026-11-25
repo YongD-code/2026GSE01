@@ -63,7 +63,7 @@ void UpdateStagQ(SkillEffect& effect, float dt)
             continue;
         }
         effect.struck.push_back(enemy.home);
-        levelOne.DamageEnemy(enemy, levelOne.Damage() * 2.f, effect.origin, true);
+        SkillHit(effect, enemy, 2.f, true);
         if (effect.impacts.size() < 8)
         {
             effect.impacts.push_back(enemy.position);

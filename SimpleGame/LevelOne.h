@@ -61,6 +61,8 @@ class LevelOne
         int remnantRarity = 1;
         int boss = 0;
         float slowed = 0;
+        int fearMarks = 0, judgmentMarks = 0;
+        float fearTime = 0, judgmentTime = 0;
         // 0: approach, 1: windup, 2: active, 3: recovery, 4: transition, 5/6: special rituals.
         int phase = 0;
         float phaseTime = 0, stagger = 0, staggerGuard = 0;
@@ -98,7 +100,26 @@ class LevelOne
         unsigned long long actorId = 0;
         bool residentBattle = false;
         bool arrow = false;
+        int spiritIndex = -1, spiritSpecies = -1;
     };
+
+    struct BasicStrike
+    {
+        WorldPoint origin, direction;
+        float reach, facingDot, age = 0;
+        int species = 0;
+        bool empowered = false;
+        unsigned long long actorId = 0;
+    };
+
+    std::vector<BasicStrike> basicStrikes;
+
+    struct StagBlessing
+    {
+        WorldPoint origin = {};
+        float remaining = 0;
+        int caster = -1;
+    } blessing;
 
     enum class LootKind
     {
@@ -293,7 +314,18 @@ class LevelOne
             if (spiritInvulnerability <= 0)
             {
                 auto& spirit = collection[damageSpirit];
-                spirit.health = (std::max)(0.f, spirit.health - damage * SanctuaryFactor(sanctuary.companion));
+                const auto& profile = SpiritCatalog::Combat(spirit.species);
+                const float before = spirit.health;
+                spirit.health = (std::max)(0.f, spirit.health - damage * profile.damageTaken *
+                                                               SanctuaryFactor(sanctuary.companion));
+                if (spirit.species == SpiritCatalog::Hands && spirit.health < before &&
+                    spirit.health > 0)
+                    spirit.guardCharge = (std::min)(3, spirit.guardCharge + 1);
+                if (spirit.health <= 0)
+                {
+                    spirit.guardCharge = spirit.basicChain = 0;
+                    spirit.chainTime = 0;
+                }
                 spiritInvulnerability = .55f;
             }
             return;
@@ -343,6 +375,7 @@ class LevelOne
     World::Key activeRegion = {0, 0};
     bool regionLoaded = false;
     Facing castFacing = Facing::South;
+    Facing companionAttackFacing = Facing::South;
     std::string notice;
     std::mt19937 random{std::random_device{}()};
     CaptureRules captureRules;
@@ -354,6 +387,9 @@ class LevelOne
         int species = 0, rarity = 1;
         bool memory = false;
         float health = 100;
+        // Transient combat state; never persisted in a save.
+        int basicChain = 0, guardCharge = 0;
+        float chainTime = 0;
     };
 
     std::vector<SpiritInstance> collection;
@@ -572,6 +608,7 @@ class LevelOne
     enum class DamageSource
     {
         Player,
+        ControlledSpirit,
         AutomaticCompanion,
         Resident,
         LegacyRemnant
@@ -711,7 +748,8 @@ class LevelOne
         }
         if (enemy.boss == StoryEncounter::Gar)
         {
-            if (damage > 0 && (owner == DamageSource::AutomaticCompanion || damageSpirit >= 0))
+            if (damage > 0 && (owner == DamageSource::AutomaticCompanion ||
+                               owner == DamageSource::ControlledSpirit || damageSpirit >= 0))
             {
                 enemy.garPressure = (std::min)(3, enemy.garPressure + 1);
             }
@@ -729,7 +767,9 @@ class LevelOne
         {
             enemy.health = (std::max)(1.f, enemy.health);
         }
-        if (damage > 0 && enemy.health > 0 && owner == DamageSource::Player && enemy.boss == 0 &&
+        if (damage > 0 && enemy.health > 0 &&
+            (owner == DamageSource::Player || owner == DamageSource::ControlledSpirit) &&
+            enemy.boss == 0 &&
             !enemy.returning && (enemy.npcTarget >= 0 || enemy.playerInterventionTime > 0))
         {
             enemy.playerInterventionTime = PlayerInterventionSeconds;
@@ -902,6 +942,178 @@ class LevelOne
         return 300.f + (std::min)(level - 1, 10) * 6.f;
     }
 
+    bool ValidSpirit(int index) const
+    {
+        return index >= 0 && index < int(collection.size());
+    }
+
+    float SpiritPower(int index, bool automatic = false) const
+    {
+        if (!ValidSpirit(index))
+            return Damage();
+        const auto& member = collection[index];
+        const float base = automatic ? 10.f + spiritRank * 4.f + (level - 1) * .5f
+                                     : 18.f + (level - 1) * 3.f + spiritRank * 4.f;
+        return base * SpiritCatalog::Combat(member.species).power *
+               (1.f + (member.rarity - 1) * .05f);
+    }
+
+    float SpiritInterval(int index) const
+    {
+        return ValidSpirit(index)
+                   ? (std::max)(.22f, SpiritCatalog::Combat(collection[index].species).interval *
+                                          Interval() / .85f)
+                   : Interval();
+    }
+
+    float SpiritMoveSpeed(int index) const
+    {
+        return ValidSpirit(index) ? 110.f * SpiritCatalog::Combat(collection[index].species).speed
+                                  : 110.f;
+    }
+
+    static bool RearAttack(const Enemy& enemy, WorldPoint source)
+    {
+        const double x = (source.x - enemy.position.x - source.y + enemy.position.y) * .85;
+        const double y = (source.x - enemy.position.x + source.y - enemy.position.y) * .43;
+        const double distance = std::hypot(x, y);
+        const double angle = int(enemy.animation.facing) * .7853981633974483;
+        return distance > .001 && (-x * std::sin(angle) + y * std::cos(angle)) < -.5 * distance;
+    }
+
+    void SpiritHit(Enemy& enemy, float damage, WorldPoint origin, int index, bool automatic,
+                   bool basic, bool heavy, bool feedback = true)
+    {
+        if (!ValidSpirit(index))
+        {
+            DamageEnemy(enemy, damage, origin, heavy, feedback);
+            return;
+        }
+        auto& member = collection[index];
+        const bool validTarget = enemy.health > 0 && !enemy.weakened && enemy.boss != 12;
+        bool fear = false;
+        if (basic && validTarget)
+        {
+            if (member.species == SpiritCatalog::Forgotten)
+            {
+                enemy.fearTime = 5.f;
+                if (++enemy.fearMarks >= 3)
+                {
+                    fear = true;
+                    enemy.fearMarks = 0;
+                    heavy = true;
+                }
+            }
+            else if (member.species == SpiritCatalog::Saint)
+            {
+                enemy.judgmentTime = 5.f;
+                if (++enemy.judgmentMarks >= 3)
+                {
+                    enemy.judgmentMarks = 0;
+                    damage *= 1.5f;
+                    heavy = true;
+                }
+            }
+            else if (member.species == SpiritCatalog::Skeleton && RearAttack(enemy, origin))
+            {
+                damage *= 1.5f;
+                heavy = true;
+            }
+        }
+        const float before = enemy.health;
+        DamageEnemy(enemy, damage, origin, heavy && !automatic, feedback,
+                    automatic ? DamageSource::AutomaticCompanion : DamageSource::ControlledSpirit);
+        const float actual = (std::max)(0.f, before - (enemy.weakened ? 0.f : enemy.health));
+        if (validTarget && member.species == SpiritCatalog::Eater && member.health > 0)
+            member.health = (std::min)(100.f, member.health + (std::min)(basic ? 8.f : 3.f, actual * .15f));
+        if (fear && enemy.health > 0 && !enemy.weakened)
+        {
+            if (enemy.boss > 0)
+                enemy.slowed = (std::max)(enemy.slowed, .65f);
+            else
+            {
+                enemy.stagger = (std::max)(enemy.stagger, .65f);
+                enemy.phase = 0;
+                enemy.phaseTime = 0;
+            }
+        }
+    }
+
+    template <class Collision>
+    void SpiritBasicAttack(WorldPoint origin, WorldPoint target, int index, bool automatic,
+                           Collision blocked)
+    {
+        if (!ValidSpirit(index) || collection[index].health <= 0)
+            return;
+        auto& member = collection[index];
+        const auto& profile = SpiritCatalog::Combat(member.species);
+        const double length = Distance(origin, target);
+        const WorldPoint direction = length > .001
+                                         ? WorldPoint{(target.x - origin.x) / length,
+                                                      (target.y - origin.y) / length}
+                                         : WorldPoint{0, 1};
+        float damage = SpiritPower(index, automatic);
+        if (profile.attack == SpiritCatalog::AttackStyle::Bolt ||
+            profile.attack == SpiritCatalog::AttackStyle::Judgment ||
+            profile.attack == SpiritCatalog::AttackStyle::Thorn)
+        {
+            Projectile shot{origin, {direction.x * 440, direction.y * 440}, profile.reach,
+                            damage, automatic};
+            shot.spiritIndex = index;
+            shot.spiritSpecies = member.species;
+            projectiles.push_back(shot);
+            return;
+        }
+        std::array<Enemy*, 3> targets = {};
+        std::array<double, 3> distances = {{1.e9, 1.e9, 1.e9}};
+        for (auto& enemy : enemies)
+        {
+            const double d = Distance(origin, enemy.position);
+            if (enemy.health <= 0 || enemy.weakened || enemy.returning ||
+                (automatic && !enemy.alerted) || d > profile.reach ||
+                (enemy.position.x - origin.x) * direction.x +
+                    (enemy.position.y - origin.y) * direction.y < profile.facingDot * d ||
+                d >= distances[profile.targets - 1] || !ClearLine(origin, enemy.position, blocked))
+                continue;
+            for (int at = 0; at < profile.targets; ++at)
+            {
+                if (d >= distances[at])
+                    continue;
+                for (int move = profile.targets - 1; move > at; --move)
+                {
+                    targets[move] = targets[move - 1];
+                    distances[move] = distances[move - 1];
+                }
+                targets[at] = &enemy;
+                distances[at] = d;
+                break;
+            }
+        }
+        bool empowered = false;
+        if (targets[0] && member.species == SpiritCatalog::Pilgrim)
+        {
+            member.chainTime = 4.f;
+            if (++member.basicChain >= 3)
+            {
+                member.basicChain = 0;
+                damage *= 1.45f;
+                empowered = true;
+            }
+        }
+        if (targets[0] && member.species == SpiritCatalog::Hands && member.guardCharge > 0)
+        {
+            damage *= 1.f + member.guardCharge * .22f;
+            member.guardCharge = 0;
+            empowered = true;
+        }
+        for (int at = 0; at < profile.targets && targets[at]; ++at)
+            SpiritHit(*targets[at], damage, origin, index, automatic, true, empowered);
+        if (basicStrikes.size() >= 12)
+            basicStrikes.erase(basicStrikes.begin());
+        basicStrikes.push_back({origin, direction, profile.reach, profile.facingDot, 0,
+                                member.species, empowered});
+    }
+
     float MagnetRange() const
     {
         return 120.f + (std::min)(level - 1, 10) * 8.f;
@@ -1066,10 +1278,13 @@ class LevelOne
         }
     }
 
-    template <class Collision> bool Shoot(WorldPoint origin, bool companion, Collision blocked)
+    template <class Collision>
+    bool Shoot(WorldPoint origin, bool companion, Collision blocked, int equipped = -1)
     {
         Enemy* target = nullptr;
-        double nearest = Range();
+        if (companion && (!ValidSpirit(equipped) || collection[equipped].health <= 0))
+            return false;
+        double nearest = companion ? SpiritCatalog::Combat(collection[equipped].species).reach : Range();
         for (Enemy& enemy : enemies)
         {
             const double distance = Distance(origin, enemy.position);
@@ -1084,12 +1299,21 @@ class LevelOne
         }
         if (!target)
             return false;
+        if (companion)
+        {
+            SpriteAnimation aim;
+            const double dx = target->position.x - origin.x, dy = target->position.y - origin.y;
+            aim.Update((dx - dy) * .85, (dx + dy) * .43, 0, false);
+            companionAttackFacing = aim.facing;
+            SpiritBasicAttack(origin, target->position, equipped, true, blocked);
+            return true;
+        }
         const double dx = target->position.x - origin.x, dy = target->position.y - origin.y;
         const double length = (std::max)(.001, std::hypot(dx, dy));
         projectiles.push_back({origin,
                                {dx / length * 440, dy / length * 440},
                                Range(),
-                               companion ? 10.f + spiritRank * 6.f : Damage(),
+                               Damage(),
                                companion});
         if (!companion)
         {
@@ -1877,8 +2101,30 @@ class LevelOne
         companionCooldown = (std::max)(0.f, companionCooldown - dt);
         skillCooldown = (std::max)(0.f, skillCooldown - dt);
         spiritInvulnerability = (std::max)(0.f, spiritInvulnerability - dt);
+        for (auto& strike : basicStrikes)
+            strike.age += dt;
+        basicStrikes.erase(std::remove_if(basicStrikes.begin(), basicStrikes.end(),
+                                         [](const BasicStrike& strike)
+                                         {
+                                             return strike.age >= .24f;
+                                         }), basicStrikes.end());
+        if (blessing.remaining > 0)
+        {
+            const float elapsed = (std::min)(dt, blessing.remaining);
+            blessing.remaining -= elapsed;
+            if (Distance(player, blessing.origin) <= 110. && ClearLine(blessing.origin, player, blocked))
+                health = (std::min)(MaximumHealth(), health + elapsed * 3.f);
+            if (captured && equipped == blessing.caster && ValidSpirit(equipped) &&
+                collection[equipped].health > 0 && Distance(companion, blessing.origin) <= 110. &&
+                ClearLine(blessing.origin, companion, blocked))
+                collection[equipped].health = (std::min)(100.f, collection[equipped].health + elapsed * 3.f);
+        }
         for (int i = 0; i < static_cast<int>(collection.size()); ++i)
         {
+            auto& member = collection[i];
+            member.chainTime = (std::max)(0.f, member.chainTime - dt);
+            if (member.chainTime <= 0)
+                member.basicChain = 0;
             if (!controlling || i != damageSpirit)
             {
                 collection[i].health = (std::min)(100.f, collection[i].health + 5.f * dt);
@@ -1888,6 +2134,18 @@ class LevelOne
         StreamEncounters(combatTarget, worldSeed, blocked);
         for (Enemy& enemy : enemies)
         {
+            if (enemy.fearMarks > 0)
+            {
+                enemy.fearTime -= dt;
+                if (enemy.fearTime <= 0)
+                    enemy.fearMarks = 0;
+            }
+            if (enemy.judgmentMarks > 0)
+            {
+                enemy.judgmentTime -= dt;
+                if (enemy.judgmentTime <= 0)
+                    enemy.judgmentMarks = 0;
+            }
             if (enemy.weakened)
             {
                 if (enemy.remnantTime == -2)
@@ -2108,9 +2366,10 @@ class LevelOne
         for (const Enemy& enemy : enemies)
             if (enemy.boss == 3 && enemy.alerted && enemy.health > 0)
                 summonBlocked = true;
-        if (!summonBlocked && captured && !orderSeal.Blocks(equipped) && companionCooldown <= 0 &&
-            Shoot(companion, true, blocked))
-            companionCooldown = (std::max)(.45f, 1.5f - spiritRank * .08f);
+        if (!summonBlocked && captured && !controlling && !orderSeal.Blocks(equipped) &&
+            companionCooldown <= 0 && Shoot(companion, true, blocked, equipped))
+            companionCooldown = (std::max)(.45f, (1.5f - spiritRank * .08f) *
+                                                    SpiritCatalog::Combat(collection[equipped].species).interval / .85f);
         for (Projectile& shot : projectiles)
         {
             float remainingTime = dt;
@@ -2162,13 +2421,14 @@ class LevelOne
                     if (enemy.weakened || enemy.returning || enemy.health <= 0 ||
                         Distance(shot.position, enemy.position) > 22)
                         continue;
-                    DamageEnemy(
-                        enemy,
-                        shot.damage,
-                        {shot.position.x - shot.velocity.x, shot.position.y - shot.velocity.y},
-                        false,
-                        true,
-                        shot.companion ? DamageSource::AutomaticCompanion : DamageSource::Player);
+                    const WorldPoint source = {shot.position.x - shot.velocity.x,
+                                               shot.position.y - shot.velocity.y};
+                    if (shot.spiritIndex >= 0)
+                        SpiritHit(enemy, shot.damage, source, shot.spiritIndex, shot.companion,
+                                  true, false);
+                    else
+                        DamageEnemy(enemy, shot.damage, source, false, true,
+                                    shot.companion ? DamageSource::AutomaticCompanion : DamageSource::Player);
                     shot.remaining = 0;
                     break;
                 }

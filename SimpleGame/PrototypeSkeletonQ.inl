@@ -110,8 +110,7 @@ void UpdateSkeletonQ(SkillEffect& effect, float dt)
             continue;
         }
         effect.struck.push_back(nearest->home);
-        levelOne.DamageEnemy(
-            *nearest, levelOne.Damage() * SkeletonSkill::Damage, effect.origin, true);
+        SkillHit(effect, *nearest, SkeletonSkill::Damage, true);
         if (nearest->health > 0 && !nearest->weakened && nearest->boss == 0)
         {
             nearest->stagger = (std::max)(nearest->stagger, SkeletonSkill::Stagger);

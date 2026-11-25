@@ -94,7 +94,8 @@ void Prototype::UpdateSimulation(float dt, bool sprint)
             const double y = moveRoute[routeIndex].y - actor.y;
             const double remaining = std::hypot((x - y) * .85, (x + y) * .43);
             const float pace = sprint ? 1.8f : 1.f;
-            float speed = (controlling ? 110.f : World::PlayerMoveSpeed) * pace *
+            float speed = (controlling ? levelOne.SpiritMoveSpeed(selectedCompanion)
+                                       : World::PlayerMoveSpeed) * pace *
                           (spiritHasteTime > 0 ? 1.5f : 1.f);
             if (!controlling && InsideDomain(player))
             {
@@ -170,7 +171,53 @@ void Prototype::UpdateSimulation(float dt, bool sprint)
         if (captured && !controlling)
         {
             WorldPoint target = {player.x + 105, player.y + 65};
+            // A melee follower can briefly approach an already alerted enemy near the body.
+            // Do not add pathfinding or a full enemy search every frame.
+            companionEngagementTime -= dt;
+            if (companionEngagementIndex != selectedCompanion || companionEngagementTime <= 0)
+            {
+                companionEngagementIndex = selectedCompanion;
+                companionEngagementTime = .25f;
+                companionEngaged = false;
+                if (levelOne.ValidSpirit(selectedCompanion) &&
+                    SpiritCatalog::Melee(levelOne.collection[selectedCompanion].species) &&
+                    !levelOne.orderSeal.Blocks(selectedCompanion))
+                {
+                    const auto& profile = SpiritCatalog::Combat(levelOne.collection[selectedCompanion].species);
+                    const LevelOne::Enemy* closest = nullptr;
+                    double best = 220;
+                    for (const auto& enemy : levelOne.enemies)
+                    {
+                        const double d = Distance(player, enemy.position);
+                        if (enemy.alerted && !enemy.returning && !enemy.weakened &&
+                            enemy.health > 0 && d < best)
+                        {
+                            closest = &enemy;
+                            best = d;
+                        }
+                    }
+                    if (closest)
+                    {
+                        const double d = Distance(spirit, closest->position);
+                        const double stop = profile.reach * .7;
+                        const WorldPoint goal = d <= stop ? spirit :
+                            WorldPoint{closest->position.x + (spirit.x - closest->position.x) * stop / d,
+                                       closest->position.y + (spirit.y - closest->position.y) * stop / d};
+                        if (Distance(player, goal) <= 260 && LevelOne::ClearLine(spirit, goal,
+                            [this](WorldPoint p) { return Blocked(p); }))
+                        {
+                            companionEngaged = true;
+                            companionEngagementGoal = goal;
+                        }
+                    }
+                }
+            }
+            if (companionEngaged && Distance(player, companionEngagementGoal) <= 260)
+                target = companionEngagementGoal;
             float t = 1 - std::exp(-dt * 3);
+            if (companionEngaged)
+                t = (std::min)(t, float(levelOne.SpiritMoveSpeed(selectedCompanion) * 1.8f * dt /
+                                        (std::max)(1., Distance(spirit, target))));
             LevelOne::Move(spirit,
                            {(target.x - spirit.x) * t, (target.y - spirit.y) * t},
                            [this](WorldPoint p)
@@ -291,7 +338,7 @@ void Prototype::UpdateSimulation(float dt, bool sprint)
         if (!controlling && levelOne.companionCooldown > previousCompanionCooldown)
         {
             spiritCastPose = .55f;
-            spiritCastFacing = companionAnimation.facing;
+            spiritCastFacing = levelOne.companionAttackFacing;
         }
         if (controlling && levelOne.collection[selectedCompanion].health <= 0)
         {

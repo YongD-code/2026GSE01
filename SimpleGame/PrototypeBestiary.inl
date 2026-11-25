@@ -114,12 +114,14 @@ std::string BestiaryEntryText() const
                "기록을 열 수 있습니다.";
     }
     const auto& entry = SpiritCatalog::Get(species);
+    const auto& combat = SpiritCatalog::Combat(species);
     const auto& info = Bestiary::Describe(species);
     const auto& specimens = bestiarySpecimens[species];
     if (bestiaryTab == 0)
     {
         return std::string(entry.story) + "\n\n" + info.role + "\n서식지 · " + info.habitat +
-               "\n\n포획 안내\n" + info.capture;
+               "\n\n전투 역할 · " + combat.role + "\n기본 공격 · " + combat.basic +
+               "\n고유 능력 · " + combat.passive + "\n\n포획 안내\n" + info.capture;
     }
     if (specimens.empty())
     {
@@ -156,6 +158,11 @@ std::string BestiaryEntryText() const
                        std::to_string(specimen.rarity) + "성 · 체력 " +
                        std::to_string(int(specimen.health)) + " / 100\n";
     text += specimen.memory ? "다른 기억을 품은 개체" : "기본 기억을 품은 개체";
+    text += "\n\n공격력 " + std::to_string(int(std::round(levelOne.SpiritPower(index)))) +
+            " · 공격 간격 " + std::to_string(levelOne.SpiritInterval(index)).substr(0, 4) + "초" +
+            "\n이동속도 " + std::to_string(int(std::round(levelOne.SpiritMoveSpeed(index)))) +
+            " · 공격거리 " + std::to_string(int(combat.reach)) +
+            "\n받는 피해 " + std::to_string(int(std::round(combat.damageTaken * 100))) + "%";
     if (levelOne.orderSeal.Blocks(index))
     {
         text += "\n성흔 봉쇄 중 · 전투로 돌아가면 시간이 흐릅니다.";

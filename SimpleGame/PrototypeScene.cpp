@@ -717,6 +717,20 @@ void Prototype::SynchronizeScene()
                       visual.position = {p.x, p.y};
                       DrawEnemy(visual, &static_cast<const ModelActor&>(node).modelState);
                   });
+        if (!enemy.weakened && (enemy.fearMarks > 0 || enemy.judgmentMarks > 0))
+        {
+            const int fear = enemy.fearMarks, judgment = enemy.judgmentMarks;
+            bind(id + "/spirit-marks", "enemies", enemy.position, ActorLayer::WorldLabel,
+                 [this, fear, judgment](const Actor& node)
+                 {
+                     const auto at = node.WorldPosition();
+                     const Point p = Screen(at.x, at.y, 12);
+                     for (int i = 0; i < fear; ++i)
+                         r.Ellipse(p.x - 20 - i * 8, p.y, 3, 3, Color(.65f, .8f, 1.8f));
+                     for (int i = 0; i < judgment; ++i)
+                         r.Ellipse(p.x + 20 + i * 8, p.y, 3, 3, Color(1.8f, 1.4f, .42f));
+                 });
+        }
         if (enemy.health > 0 && !enemy.weakened && enemy.targetSwitchNoticeTime > 0)
         {
             const float elevation = SpiritCatalog::Get(enemy.type).size + 28.f;
@@ -866,11 +880,111 @@ void Prototype::SynchronizeScene()
                                 Color(1.f, .84f, .52f));
                      return;
                  }
+                 if (!visual.hostile && visual.spiritSpecies >= 0)
+                 {
+                     const float length = (std::max)(.001f, std::hypot(p.x - tail.x, p.y - tail.y));
+                     const float dx = (p.x - tail.x) / length, dy = (p.y - tail.y) / length;
+                     if (visual.spiritSpecies == SpiritCatalog::Forgotten)
+                     {
+                         const Point mist = {tail.x - dx * 11, tail.y - dy * 11};
+                         r.Line(mist, p, 7, Color(.45f, .65f, 1.8f, .32f));
+                         r.Line(tail, p, 3, Color(.72f, .9f, 2.4f));
+                         r.Ellipse(p.x, p.y, 8, 6, Color(.62f, .79f, 1.8f, .5f));
+                         r.Ellipse(p.x, p.y, 3, 3, Color(1.2f, 1.5f, 2.3f));
+                         return;
+                     }
+                     if (visual.spiritSpecies == SpiritCatalog::Saint)
+                     {
+                         r.Line(tail, p, 8, Color(1.9f, 1.34f, .24f, .35f));
+                         r.Line(tail, p, 3, Color(2.6f, 2.f, .69f));
+                         r.Line({p.x - dy * 8, p.y + dx * 8}, {p.x + dy * 8, p.y - dx * 8},
+                                2, Color(2.6f, 2.2f, 1.f));
+                         r.Ellipse(p.x, p.y, 3, 3, Color(3.f, 2.8f, 1.8f));
+                         return;
+                     }
+                     if (visual.spiritSpecies == SpiritCatalog::Stag)
+                     {
+                         r.Line(tail, p, 5, Color(.35f, 1.5f, .37f, .55f));
+                         const Point tip = {p.x + dx * 6, p.y + dy * 6};
+                         r.Triangle(tip, {p.x - dx * 7 + dy * 4, p.y - dy * 7 - dx * 4},
+                                    {p.x - dx * 7 - dy * 4, p.y - dy * 7 + dx * 4},
+                                    Color(.74f, 1.9f, .56f));
+                         return;
+                     }
+                 }
                  const Color color = visual.hostile     ? Color(3.f, .35f, .15f)
                                      : visual.companion ? Color(1.8f, .5f, 2.f)
                                                         : Color(.4f, 1.5f, 3.f);
                  r.Line(tail, p, 4, color);
                  r.Ellipse(p.x, p.y, 5, 5, color);
+             });
+    }
+
+    for (auto& strike : levelOne.basicStrikes)
+    {
+        if (!inView(strike.origin, 160, 140, 80))
+            continue;
+        if (!strike.actorId)
+            strike.actorId = nextSceneId++;
+        const auto visual = strike;
+        bind("basic-strike/" + std::to_string(strike.actorId), "effects", strike.origin,
+             ActorLayer::Projectile,
+             [this, visual](const Actor&)
+             {
+                 const double angle = std::atan2(visual.direction.y, visual.direction.x);
+                 const double halfArc = std::acos(visual.facingDot);
+                 const float t = (std::min)(1.f, visual.age / .24f);
+                 const float fade = (1.f - t) * (visual.empowered ? 1.f : .8f);
+                 const Color glow = visual.species == SpiritCatalog::Pilgrim ? Color(3.f, .61f, .13f, fade)
+                                    : visual.species == SpiritCatalog::Hands ? Color(.95f, 1.65f, 2.2f, fade)
+                                    : visual.species == SpiritCatalog::Eater ? Color(1.7f, .22f, 1.4f, fade)
+                                                                             : Color(1.6f, 1.8f, 1.95f, fade);
+                 const float radial = visual.reach * (.7f + .3f * t);
+                 const double sweep = halfArc * (2.0 * (std::min)(1.f, t * 4.f + .38f) - 1.0);
+                 const double start = angle + sweep - halfArc * .64;
+                 const double end = angle + sweep;
+                 for (int i = 0; i < 7; ++i)
+                 {
+                     const double a = start + (end - start) * i / 7.0;
+                     const double b = start + (end - start) * (i + 1) / 7.0;
+                     const Point p = Screen(visual.origin.x + radial * std::cos(a),
+                                            visual.origin.y + radial * std::sin(a), 22 + i * 1.2f);
+                     const Point q = Screen(visual.origin.x + radial * std::cos(b),
+                                            visual.origin.y + radial * std::sin(b), 22 + (i + 1) * 1.2f);
+                     const float taper = .35f + .65f * (i + 1) / 7.f;
+                     r.Line(p, q, (visual.empowered ? 11.f : 7.f) * taper,
+                            Color(glow.r, glow.g, glow.b, fade * .35f));
+                     r.Line(p, q, 2.f + 2.f * taper, glow);
+                 }
+             });
+    }
+    if (levelOne.blessing.remaining > 0 && inView(levelOne.blessing.origin, 160, 120, 80))
+    {
+        const auto blessing = levelOne.blessing;
+        bind("effects/stag-blessing", "effects", blessing.origin, ActorLayer::SkillBackdrop,
+             [this, blessing](const Actor&)
+             {
+                 const float fade = (std::min)(1.f, blessing.remaining * 2.f);
+                 for (int i = 0; i < 24; ++i)
+                 {
+                     const double a = i * .261799388, b = (i + 1) * .261799388;
+                     r.Line(Screen(blessing.origin.x + 110 * std::cos(a), blessing.origin.y + 110 * std::sin(a), 1),
+                            Screen(blessing.origin.x + 110 * std::cos(b), blessing.origin.y + 110 * std::sin(b), 1),
+                            2, Color(.48f, 1.4f, .57f, fade * .65f));
+                 }
+                 for (int i = 0; i < 6; ++i)
+                 {
+                     const double a = i * 1.04719755 + .3;
+                     const auto p = Screen(blessing.origin.x + 77 * std::cos(a),
+                                           blessing.origin.y + 77 * std::sin(a), 2);
+                     for (int j = 0; j < 4; ++j)
+                     {
+                         const double angle = j * 1.5707963;
+                         r.Ellipse(p.x + float(4 * std::cos(angle)), p.y + float(3 * std::sin(angle)),
+                                   3, 2, Color(1.2f, .74f, .92f, fade));
+                     }
+                     r.Ellipse(p.x, p.y, 2, 2, Color(1.7f, 1.4f, .57f, fade));
+                 }
              });
     }
 

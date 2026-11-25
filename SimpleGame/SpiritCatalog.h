@@ -20,6 +20,66 @@ enum Species
 constexpr int StagSkills = 5;
 constexpr int SkillSetCount = 6;
 
+enum class AttackStyle
+{
+    Bolt,
+    Sweep,
+    Strike,
+    Judgment,
+    Devour,
+    Thorn,
+    Claw
+};
+
+struct CombatProfile
+{
+    AttackStyle attack;
+    float power, damageTaken, speed, reach, interval;
+    int targets;
+    float facingDot;
+    const char* role;
+    const char* basic;
+    const char* passive;
+};
+
+// Damage and speed are relative to the controlled spirit baseline. Reach is in world units.
+inline const CombatProfile& Combat(int species)
+{
+    static const std::array<CombatProfile, Count> profiles = {{
+        {AttackStyle::Bolt, 1.05f, 1.18f, 1.05f, 390.f, .82f, 1, 1.f,
+         "원거리 마법사", "혼령탄 · 긴 사거리의 단일 투사체",
+         "잔류 공포 · 기본 공격 3회 적중 시 짧게 속박(보스는 둔화)"},
+        {AttackStyle::Sweep, 1.13f, .9f, 1.15f, 105.f, .75f, 3, .32f,
+         "근접 전사", "화염 베기 · 전방 최대 3체",
+         "연옥의 검 · 연속 적중 3번째 공격 피해 45% 증가"},
+        {AttackStyle::Strike, .82f, .65f, .86f, 95.f, .95f, 3, .12f,
+         "수호 탱커", "수호의 타격 · 넓은 전방 최대 3체",
+         "수호 반격 · 피격당 1중첩(최대 3), 다음 적중 타격에 중첩당 22% 추가 피해"},
+        {AttackStyle::Judgment, 1.25f, .88f, .9f, 345.f, .98f, 1, 1.f,
+         "광역 마법사", "심판탄 · 성광으로 표식을 새기는 원거리 공격",
+         "심판의 각인 · 같은 적에게 3번째 기본 공격 적중 시 피해 50% 증가"},
+        {AttackStyle::Devour, 1.25f, .92f, 1.02f, 112.f, .83f, 2, .38f,
+         "흡수 전사", "원혼 포식 · 전방 최대 2체",
+         "갈증 · 실제로 준 피해의 15%를 체력으로 회복(타격별 상한 적용)"},
+        {AttackStyle::Thorn, .85f, .9f, 1.30f, 325.f, .8f, 1, 1.f,
+         "지원형", "가시 씨앗 · 자연 주력의 원거리 공격",
+         "개화의 축복 · 술식 발동 시 2초간 회복 영역 생성(범위 110)"},
+        {AttackStyle::Bolt, 1.f, 1.f, 1.f, 300.f, .85f, 1, 1.f,
+         "일반 주령", "기존 주력탄", "고유 패시브 없음"},
+        {AttackStyle::Claw, 1.10f, 1.22f, 1.26f, 82.f, .58f, 1, .55f,
+         "암살자", "백골 참격 · 짧고 빠른 단일 근접 공격",
+         "사각 추적 · 적이 바라보는 방향의 후방에서 기본 공격 시 피해 50% 증가"}
+    }};
+    return profiles[species >= 0 && species < Count ? species : Forgotten];
+}
+
+inline bool Melee(int species)
+{
+    const auto style = Combat(species).attack;
+    return style == AttackStyle::Sweep || style == AttackStyle::Strike ||
+           style == AttackStyle::Devour || style == AttackStyle::Claw;
+}
+
 struct Definition
 {
     const char* name;
