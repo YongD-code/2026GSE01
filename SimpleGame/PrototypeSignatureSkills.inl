@@ -55,6 +55,11 @@ void StartSignatureSkill(SkillEffect& effect)
             effect.visualTrail.push_back(SignatureSafePoint(effect.origin, point));
         }
     }
+    if (effect.species == SpiritCatalog::Eater)
+    {
+        static constexpr float budgets[] = {8, 10, 8, 18};
+        effect.siphonBudget = budgets[effect.slot];
+    }
 }
 
 void UpdateSignatureSkill(SkillEffect& effect, float dt)
