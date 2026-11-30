@@ -982,7 +982,7 @@ class LevelOne
     }
 
     void SpiritHit(Enemy& enemy, float damage, WorldPoint origin, int index, bool automatic,
-                   bool basic, bool heavy, bool feedback = true)
+                   bool basic, bool heavy, bool feedback = true, float healingCap = 100.f)
     {
         if (!ValidSpirit(index))
         {
@@ -1025,7 +1025,8 @@ class LevelOne
                     automatic ? DamageSource::AutomaticCompanion : DamageSource::ControlledSpirit);
         const float actual = (std::max)(0.f, before - (enemy.weakened ? 0.f : enemy.health));
         if (validTarget && member.species == SpiritCatalog::Eater && member.health > 0)
-            member.health = (std::min)(100.f, member.health + (std::min)(basic ? 8.f : 3.f, actual * .15f));
+            member.health = (std::min)(100.f, member.health +
+                (std::min)(healingCap, (std::min)(basic ? 8.f : 3.f, actual * .15f)));
         if (fear && enemy.health > 0 && !enemy.weakened)
         {
             if (enemy.boss > 0)

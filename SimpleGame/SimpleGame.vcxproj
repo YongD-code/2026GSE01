@@ -216,6 +216,7 @@
     <ClInclude Include="PrototypeServices.inl" />
     <ClInclude Include="PrototypeSpiritSkills.inl" />
     <ClInclude Include="PrototypeSpiritEffects.inl" />
+    <ClInclude Include="PrototypeSignatureSkills.inl" />
     <ClInclude Include="PrototypeStoryProps.inl" />
     <ClInclude Include="stdafx.h" />
     <ClInclude Include="targetver.h" />

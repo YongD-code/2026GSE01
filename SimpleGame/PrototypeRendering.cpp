@@ -882,6 +882,46 @@ void Prototype::Wisp(int type, WorldPoint position, CharacterModel::State* state
         castProgress = leap->age / StagSkill::LeapAnimation;
         animation.facing = spiritCastFacing;
     }
+    auto action = leap ? CharacterModel::Motion::Jump :
+                  stagCast ? CharacterModel::Motion::Attack : CharacterModel::Motion::Cast;
+    WorldPoint signatureAim = {};
+    const WorldPoint* attackAim = nullptr;
+    if (captured && controlling)
+    {
+        for (auto it = skillEffects.rbegin(); it != skillEffects.rend(); ++it)
+        {
+            if (it->caster != selectedCompanion || it->species != type || !IsSignature(*it))
+                continue;
+            const auto spec = SignatureSpec(type, it->slot);
+            const float motionTime = spec.ready + (SignatureDash(*it) ? spec.active : .42f);
+            if (it->age < motionTime &&
+                (it->age < spec.ready || SignatureDash(*it) || !companionAnimation.moving))
+            {
+                castProgress = (std::min)(1.f, it->age / motionTime);
+                action = (SignatureDash(*it) || it->slot == 0 ||
+                          (type == SpiritCatalog::Hands && it->slot == 1))
+                             ? CharacterModel::Motion::Attack : CharacterModel::Motion::Cast;
+                signatureAim = {it->target.x - it->origin.x, it->target.y - it->origin.y};
+                if (std::hypot(signatureAim.x, signatureAim.y) > .01)
+                {
+                    SpriteAnimation aimed;
+                    aimed.Update((signatureAim.x - signatureAim.y) * .85,
+                                 (signatureAim.x + signatureAim.y) * .43, 0, false);
+                    animation.facing = aimed.facing;
+                    const double length = std::hypot(signatureAim.x, signatureAim.y);
+                    signatureAim = {signatureAim.x / length, signatureAim.y / length};
+                    if (action == CharacterModel::Motion::Attack)
+                        attackAim = &signatureAim;
+                }
+            }
+            else if (companionAnimation.moving)
+            {
+                animation = companionAnimation;
+                castProgress = -1;
+            }
+            break;
+        }
+    }
     if (DrawSpiritModel(type,
                         p,
                         SpiritCatalog::Get(type).size,
@@ -891,8 +931,7 @@ void Prototype::Wisp(int type, WorldPoint position, CharacterModel::State* state
                         castProgress,
                         state,
                         controlling && requestedSprint,
-                        leap ? CharacterModel::Motion::Jump :
-                        stagCast ? CharacterModel::Motion::Attack : CharacterModel::Motion::Cast))
+                        action, attackAim))
     {
         return;
     }

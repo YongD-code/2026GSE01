@@ -15,7 +15,7 @@
 class SaveGame
 {
   public:
-    static constexpr int CurrentVersion = 15;
+    static constexpr int CurrentVersion = 16;
 
     struct State
     {
@@ -413,7 +413,7 @@ class SaveGame
         if (version >= 2)
         {
             a.Field(s.spiritEquipped);
-            const int sets = version >= 8 ? SpiritCatalog::SkillSetCount : 5;
+            const int sets = version >= 16 ? SpiritCatalog::SkillSetCount : version >= 8 ? 6 : 5;
             for (int set = 0; set < sets; ++set)
             {
                 for (float& timer : s.skillTimers[set])
@@ -426,6 +426,14 @@ class SaveGame
                 for (int slot = 0; slot < 4; ++slot)
                 {
                     s.skillTimers[SpiritCatalog::StagSkills][slot] = s.skillTimers[3][slot];
+                }
+            }
+            if (a.reading && version < 16)
+            {
+                for (int slot = 0; slot < 4; ++slot)
+                {
+                    s.skillTimers[SpiritCatalog::EaterSkills][slot] = s.skillTimers[1][slot];
+                    s.skillTimers[SpiritCatalog::SkeletonSkills][slot] = s.skillTimers[3][slot];
                 }
             }
         }

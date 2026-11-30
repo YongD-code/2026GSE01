@@ -113,7 +113,7 @@ const SkillEffect* ActiveSpiritRealm() const
         return nullptr;
     for (auto it = skillEffects.rbegin(); it != skillEffects.rend(); ++it)
         if (it->slot == 3 && it->age >= RealmOpening(*it) && it->age < it->duration)
-            return it->set >= 1 && it->set <= 4 ? &*it : nullptr;
+            return it->set >= 1 && it->set < SpiritCatalog::SkillSetCount ? &*it : nullptr;
     return nullptr;
 }
 
@@ -123,11 +123,13 @@ Color SpiritRealmTint(int set) const
                             Color(.7f, .35f, .24f),
                             Color(.95f, .73f, .32f),
                             Color(.64f, .38f, .92f)};
-    return colors[set - 1];
+    return colors[(std::max)(0, (std::min)(3, set - 1))];
 }
 
 Color SpiritRealmTint(const SkillEffect& effect) const
 {
+    if (effect.species == SpiritCatalog::Eater || effect.set == SpiritCatalog::SkeletonSkills)
+        return SignatureTint(effect.species);
     return IsStagR(effect) ? Color(.64f, .95f, .58f) : SpiritRealmTint(effect.set);
 }
 
@@ -159,6 +161,47 @@ void DrawSpiritRealm()
     const float radius = SpiritRealmRadius(effect, center);
     const float collapse = SpiritRealmCollapse(effect);
     const float phase = collapse > 0 ? -1 - collapse : elapsed;
+    if (effect.species == SpiritCatalog::Eater || effect.set == SpiritCatalog::SkeletonSkills)
+    {
+        // A world-space dome grows from the caster; new realms retain the map beneath the fog.
+        const bool eater = effect.species == SpiritCatalog::Eater;
+        const float fade = 1.f - collapse;
+        r.Ellipse(center.x, center.y, radius, radius / 1.2f,
+                  eater ? Color(.045f, .007f, .075f, .86f * fade)
+                        : Color(.055f, .09f, .13f, .78f * fade));
+        for (int band = 0; band < 3; ++band)
+        {
+            const float scale = .82f - band * .22f;
+            r.Ellipse(center.x, center.y, radius * scale, radius * scale / 1.2f,
+                      eater ? Color(.19f, .025f, .15f, .12f * fade)
+                            : Color(.18f, .27f, .27f, .12f * fade));
+        }
+        const float enter = (std::min)(1.f, elapsed / .45f);
+        for (int i = 0; i < 6; ++i)
+        {
+            const double angle = i * 1.047197551 + .25;
+            const double distance = (240 + i % 2 * 70) * enter;
+            const WorldPoint at = {effect.origin.x + std::cos(angle) * distance,
+                                   effect.origin.y + std::sin(angle) * distance};
+            const Point foot = Screen(at.x, at.y), top = Screen(at.x, at.y, 180 + i % 3 * 35);
+            if (eater)
+            {
+                r.EnergyParticle({foot.x, foot.y - 65 * enter}, 55, 100 * enter, 0,
+                    Color(.27f, .015f, .30f, .7f * fade), elapsed + i, true);
+                r.Line(foot, top, 8, Color(.055f, .008f, .09f, .65f * fade));
+                r.Ellipse(top.x, top.y, 6, 3, Color(1.2f, .24f, .69f, .6f * fade));
+            }
+            else
+            {
+                // Tall vertebral columns and leaning rib bones distinguish the burial realm.
+                for (int bone = 0; bone < 2; ++bone)
+                    DrawSignatureBone(at, (i + bone) % 3, 18 + bone * 62 * enter,
+                                      1.2f, .63f * fade * enter);
+                r.Line(foot, top, 4, Color(.63f, .78f, .78f, .4f * fade));
+            }
+        }
+        return;
+    }
     auto& backdrop = IsStagR(effect) ? stagRealm : spiritRealms[effect.set - 1];
     backdrop.DrawRealm(
         r, center, radius, radius / 1.2f, 1 - collapse * .25f, phase);
@@ -205,7 +248,11 @@ void DrawSpiritRealmShell()
         if (dx * dx + dy * dy > .96f)
             continue;
         const float alpha = enter * fade * (.18f + .22f * std::sin(phase * 3.14159f));
-        if (IsStagR(effect))
+        if (effect.species == SpiritCatalog::Eater)
+            r.EnergyParticle(p, 3.5f, 12, .4f + elapsed, Color(.8f, .13f, .5f, alpha), elapsed, true);
+        else if (effect.set == SpiritCatalog::SkeletonSkills)
+            r.EnergyParticle(p, 2.4f, 9, -.5f, Color(.77f, 1.1f, 1.15f, alpha), elapsed, true);
+        else if (IsStagR(effect))
             r.EnergyParticle(p, 2.2f, 1.3f, elapsed + i,
                              Color(.94f, 1.f, .51f, alpha), elapsed, false);
         else if (effect.set == 1)
@@ -259,7 +306,11 @@ void DrawDomainPortrait()
             const float x = width * .5f - 135, y = height * .17f;
             r.Rect(x, y, 270, 54, Color(.015f, .02f, .035f, alpha * .7f));
             r.Text(x + 103, y + 19, "영역 전개", Color(tint.r, tint.g, tint.b, alpha));
-            r.Text(x + 25, y + 41, (IsStagR(*realm) ? "길지기의 성역" : names[realm->set - 1]), Color(.95f, .95f, 1, alpha));
+            const char* title = IsStagR(*realm) ? "길지기의 성역"
+                                : realm->species == SpiritCatalog::Eater ? "통곡의 심연"
+                                : realm->set == SpiritCatalog::SkeletonSkills ? "백골의 묘역"
+                                : names[realm->set - 1];
+            r.Text(x + 25, y + 41, title, Color(.95f, .95f, 1, alpha));
         }
     }
     for (const auto& effect : skillEffects)
@@ -269,7 +320,9 @@ void DrawDomainPortrait()
         {
             continue;
         }
-        SpriteSheet& portrait = IsStagR(effect) ? stagPortrait
+        const bool special = effect.species == SpiritCatalog::Eater || effect.set == SpiritCatalog::SkeletonSkills;
+        SpriteSheet& portrait = special ? spiritSheets[effect.species]
+                                : IsStagR(effect) ? stagPortrait
                                 : effect.set == 0 ? domainPortrait : spiritPortraits[effect.set - 1];
         if (!portrait.Ready())
             continue;
@@ -284,7 +337,22 @@ void DrawDomainPortrait()
         const float y = float(height) * .16f - h * (scale - 1.f) * .5f;
         r.Rect(0, 0, float(width), float(height), Color(.015f, .025f, .06f, alpha * .30f));
         r.Rect(x - 4, y - 4, w + 8, h + 8, Color(.06f, .15f, .23f, alpha));
-        portrait.DrawPanel(r, x, y, w, h, alpha);
+        if (special)
+        {
+            const Color tint = SpiritRealmTint(effect);
+            r.Rect(x, y, w, h, Color(.024f, .018f, .040f, alpha));
+            for (int i = 0; i < 12; ++i)
+                r.EnergyParticle({x + w * (.18f + .055f * i), y + h * (.25f + .045f * (i % 5))},
+                                 w * .14f, h * .28f, -.65f,
+                                 Color(tint.r, tint.g, tint.b, alpha * .18f), age + i, true);
+            portrait.DrawPortrait(r, {x + w * .69f, y + h * .5f}, w * .55f, h * 1.02f,
+                                  Color(1, 1, 1, alpha));
+            r.Text(x + w * .08f, y + h * .40f, "영역 전개", Color(tint.r, tint.g, tint.b, alpha));
+            r.Text(x + w * .08f, y + h * .56f, SkillName(effect.set, 3, effect.species),
+                   Color(.95f, .95f, .92f, alpha));
+        }
+        else
+            portrait.DrawPanel(r, x, y, w, h, alpha);
         // Diagonal corner accents leave the face and hand in the original composition.
         r.Triangle({x, y}, {x + w * .12f, y}, {x, y + h * .22f}, Color(.02f, .05f, .09f, alpha));
         r.Triangle({x + w, y + h},

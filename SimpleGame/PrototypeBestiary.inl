@@ -129,13 +129,11 @@ std::string BestiaryEntryText() const
     }
     if (bestiaryTab == 1)
     {
-        const int set =
-            species == SpiritCatalog::Stag ? SpiritCatalog::StagSkills : 1 + entry.skillSpecies;
+        const int set = SpiritCatalog::Skills(species);
         const char key = "QWER"[bestiarySkill];
         std::string text = std::string(1, key) + " · " + SkillName(set, bestiarySkill, species) +
                            "\n\n" + SkillDescription(set, bestiarySkill, species);
-        if (species == SpiritCatalog::Hound || species == SpiritCatalog::Eater ||
-            (species == SpiritCatalog::Skeleton && bestiarySkill != 0))
+        if (species == SpiritCatalog::Hound || (species == SpiritCatalog::Skeleton && bestiarySkill != 0))
         {
             text += "\n\n현재 조종 술식은 " +
                     std::string(entry.skillSpecies == SpiritCatalog::Pilgrim ? "목 없는 순례자"

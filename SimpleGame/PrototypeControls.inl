@@ -17,20 +17,65 @@ struct SkillEffect
     std::array<float, 3> branchEnds = {{1, 1, 1}};
     float spiritDamage = 0;
     bool passiveTriggered = false;
+    float siphonBudget = 100.f;
 };
 
-void SkillHit(const SkillEffect& effect, LevelOne::Enemy& enemy, float factor, bool heavy,
+void SkillHit(SkillEffect& effect, LevelOne::Enemy& enemy, float factor, bool heavy,
               bool feedback = true)
 {
     if (effect.set > 0 && levelOne.ValidSpirit(effect.caster))
     {
         const float damage = effect.spiritDamage > 0 ? effect.spiritDamage
                                                     : levelOne.SpiritPower(effect.caster);
+        const float before = levelOne.collection[effect.caster].health;
         levelOne.SpiritHit(enemy, damage * factor, effect.origin, effect.caster, false, false,
-                          heavy, feedback);
+                          heavy, feedback, effect.siphonBudget);
+        effect.siphonBudget = (std::max)(0.f, effect.siphonBudget -
+            (std::max)(0.f, levelOne.collection[effect.caster].health - before));
     }
     else
         levelOne.DamageEnemy(enemy, levelOne.Damage() * factor, effect.origin, heavy, feedback);
+}
+
+struct SignatureTuning
+{
+    float ready, active, cooldown, reach, radius, damage;
+    int pulses;
+};
+
+static SignatureTuning SignatureSpec(int species, int slot)
+{
+    // Q of the four original spirits, stag skills, and skeleton Q retain their authored paths.
+    static constexpr SignatureTuning none = {0, 0, 0, 0, 0, 0, 0};
+    static constexpr SignatureTuning rows[SpiritCatalog::Count][4] = {
+        {none, {.24f, 1.4f, 9.f, 260, 105, 1.2f, 1}, {.16f, 1.8f, 11.f, 0, 0, 0, 1},
+         {1.15f, 4.f, 40.f, 0, 180, .50f, 6}},
+        {none, {.28f, 2.4f, 10.f, 235, 96, .67f, 3}, {.18f, .42f, 10.f, 175, 48, 1.15f, 1},
+         {1.15f, 4.f, 40.f, 285, 110, .60f, 6}},
+        {none, {.30f, 1.5f, 9.f, 220, 100, 1.00f, 1}, {.20f, 1.25f, 12.f, 0, 0, 0, 1},
+         {1.15f, 4.5f, 42.f, 0, 165, .46f, 6}},
+        {none, {.30f, 2.1f, 11.f, 260, 108, .65f, 3}, {.28f, .9f, 15.f, 0, 0, 0, 1},
+         {1.15f, 4.2f, 44.f, 255, 185, .60f, 6}},
+        {{.36f, .55f, 6.f, 155, 155, 2.05f, 1}, {.30f, 1.0f, 9.f, 0, 185, 1.15f, 1},
+         {.16f, .40f, 11.f, 190, 55, 1.20f, 1}, {1.15f, 4.3f, 42.f, 0, 235, .62f, 6}},
+        {none, none, none, none}, {none, none, none, none},
+        {none, {.26f, 1.5f, 9.f, 235, 55, 1.12f, 3}, {.14f, .38f, 10.f, 210, 66, 1.15f, 1},
+         {1.15f, 4.1f, 40.f, 245, 175, .56f, 6}}
+    };
+    return species == SpiritCatalog::Eater && slot >= 0 && slot < 4
+               ? rows[species][slot] : none;
+}
+
+static bool IsSignature(const SkillEffect& effect)
+{
+    return SignatureSpec(effect.species, effect.slot).pulses > 0;
+}
+
+static bool SignatureDash(const SkillEffect& effect)
+{
+    return effect.slot == 2 && (effect.species == SpiritCatalog::Pilgrim ||
+                               effect.species == SpiritCatalog::Eater ||
+                               effect.species == SpiritCatalog::Skeleton);
 }
 
 bool IsStagQ(const SkillEffect& effect) const
@@ -217,6 +262,8 @@ static constexpr float RedRadius = 105.f, BlueRadius = 145.f;
 
 float RealmOpening(const SkillEffect& effect) const
 {
+    if (IsSignature(effect) && effect.slot == 3)
+        return SignatureSpec(effect.species, effect.slot).ready;
     return IsStagR(effect) ? StagSkill::SanctuaryOpening : DomainOpening;
 }
 
@@ -259,6 +306,11 @@ bool PreparingSkill() const
                        skillEffects.end(),
                        [this](const SkillEffect& e)
                        {
+                           if (IsSignature(e))
+                           {
+                               const auto spec = SignatureSpec(e.species, e.slot);
+                               return e.age < spec.ready + (SignatureDash(e) ? spec.active : 0.f);
+                           }
                            return (e.set == 0 && ((e.slot == 3 && e.age < DomainOpening) ||
                                                   (e.slot == 1 && e.age < RedCharge) ||
                                                   (e.slot == 2 && e.age < BlueCharge))) ||
@@ -551,11 +603,7 @@ void ToggleCompanionControl()
 
 int SkillSet() const
 {
-    if (captured && controlling && capturedSpirit == SpiritCatalog::Stag)
-    {
-        return SpiritCatalog::StagSkills;
-    }
-    return captured && controlling ? 1 + SpiritCatalog::Get(capturedSpirit).skillSpecies : 0;
+    return captured && controlling ? SpiritCatalog::Skills(capturedSpirit) : 0;
 }
 
 const char* SkillName(int set, int slot, int species = -1) const
@@ -563,6 +611,11 @@ const char* SkillName(int set, int slot, int species = -1) const
     if (species < 0 && captured && controlling)
     {
         species = capturedSpirit;
+    }
+    if (set == SpiritCatalog::EaterSkills)
+    {
+        static const char* names[] = {"원혼 포식", "통곡의 파동", "그림자 습격", "통곡의 심연"};
+        return names[slot];
     }
     if (set == 3 && slot == 0 && species == SpiritCatalog::Skeleton)
     {
@@ -613,6 +666,15 @@ const char* SkillDescription(int set, int slot, int species = -1) const
     if (species < 0 && captured && controlling)
     {
         species = capturedSpirit;
+    }
+    if (set == SpiritCatalog::EaterSkills)
+    {
+        static const char* descriptions[] = {
+            "전방 155의 원혼을 물어뜯고 끌어당김 · 피해 2.05배 / 6초",
+            "자신 주변 185에 통곡 파동 · 둔화, 일반 적 경직 / 9초",
+            "190 이내로 돌진하며 경로 타격 · 짧은 무적 / 11초",
+            "컷인 후 심연 전개 · 235 범위 6회 피해·속박·흡수 / 42초"};
+        return descriptions[slot];
     }
     if (set == 3 && slot == 0 && species == SpiritCatalog::Skeleton)
     {
@@ -683,6 +745,8 @@ void FaceCast(WorldPoint origin, WorldPoint target)
 
 WorldPoint SkillAreaCenter(const SkillEffect& effect, bool activeClock = false) const
 {
+    if (IsSignature(effect))
+        return SignatureCenter(effect);
     if (effect.set == 2 && effect.slot == 3)
     {
         const float opening = activeClock ? 0.f : DomainOpening;
@@ -778,6 +842,7 @@ void CastSkill(int slot)
     const int set = cooldownSet == SpiritCatalog::StagSkills ? 3 : cooldownSet;
     const bool stagQ = cooldownSet == SpiritCatalog::StagSkills && slot == 0;
     const bool skeletonQ = controlling && capturedSpirit == SpiritCatalog::Skeleton && slot == 0;
+    const auto signature = SignatureSpec(controlling ? capturedSpirit : -1, slot);
     // Do not reserve unavailable skills for an entire cooldown, even during another cast.
     if (skillTimers[cooldownSet][slot] > .3f)
     {
@@ -810,7 +875,8 @@ void CastSkill(int slot)
         target.x += 1;
         distance = 1;
     }
-    const double reach = skeletonQ   ? SkeletonSkill::Reach
+    const double reach = signature.pulses && signature.reach > 0 ? signature.reach
+                         : skeletonQ   ? SkeletonSkill::Reach
                          : stagQ     ? StagSkill::Reach
                          : slot == 0 ? (set == 3   ? 175
                                         : set == 2 ? 320
@@ -857,6 +923,11 @@ void CastSkill(int slot)
         effect.caster = selectedCompanion;
         effect.species = capturedSpirit;
         effect.spiritDamage = levelOne.SpiritPower(selectedCompanion);
+        if (IsSignature(effect))
+        {
+            StartSignatureSkill(effect);
+            return;
+        }
         if (slot == 3)
         {
             if (IsStagR(effect))
@@ -999,6 +1070,7 @@ void CastSkill(int slot)
 #include "PrototypeSkeletonQ.inl"
 #include "PrototypeSpiritSkills.inl"
 #include "PrototypeSpiritEffects.inl"
+#include "PrototypeSignatureSkills.inl"
 
 void UpdateSkills(float dt)
 {
@@ -1018,6 +1090,11 @@ void UpdateSkills(float dt)
     for (auto& effect : skillEffects)
     {
         effect.age += dt;
+        if (IsSignature(effect))
+        {
+            UpdateSignatureSkill(effect, dt);
+            continue;
+        }
         if (effect.species == SpiritCatalog::Stag && !effect.passiveTriggered)
         {
             const float activation = effect.slot == 0 ? StagSkill::Charge
@@ -1355,6 +1432,11 @@ void DrawPurpleEffect(const SkillEffect& effect)
 
 void DrawSkillEffect(const SkillEffect& effect)
 {
+    if (IsSignature(effect))
+    {
+        DrawSignatureSkill(effect);
+        return;
+    }
     if (IsStagR(effect))
     {
         DrawStagR(effect);

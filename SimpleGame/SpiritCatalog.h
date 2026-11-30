@@ -18,7 +18,21 @@ enum Species
 };
 
 constexpr int StagSkills = 5;
-constexpr int SkillSetCount = 6;
+constexpr int EaterSkills = 6;
+constexpr int SkeletonSkills = 7;
+constexpr int SkillSetCount = 8;
+
+inline int Skills(int species)
+{
+    switch (species)
+    {
+    case Stag: return StagSkills;
+    case Eater: return EaterSkills;
+    case Skeleton: return 3;
+    case Hound: return 2;
+    default: return species >= Forgotten && species <= Saint ? species + 1 : 1;
+    }
+}
 
 enum class AttackStyle
 {
@@ -156,7 +170,7 @@ inline const Definition& Get(int species)
           -1,
           L"Assets/Spirits/Runtime/eater.meshbin",
           0,
-          Forgotten,
+          Eater,
           false,
           1,
           "dangerous",
@@ -169,7 +183,7 @@ inline const Definition& Get(int species)
           -1,
           L"Assets/Spirits/Runtime/stag.meshbin",
           0,
-          Hands,
+          Stag,
           true,
           2,
           "gentle"},
