@@ -128,7 +128,7 @@ Color SpiritRealmTint(int set) const
 
 Color SpiritRealmTint(const SkillEffect& effect) const
 {
-    if (effect.species == SpiritCatalog::Eater || effect.set == SpiritCatalog::SkeletonSkills)
+    if (effect.species == SpiritCatalog::Eater || effect.species == SpiritCatalog::Skeleton)
         return SignatureTint(effect.species);
     return IsStagR(effect) ? Color(.64f, .95f, .58f) : SpiritRealmTint(effect.set);
 }
@@ -161,7 +161,7 @@ void DrawSpiritRealm()
     const float radius = SpiritRealmRadius(effect, center);
     const float collapse = SpiritRealmCollapse(effect);
     const float phase = collapse > 0 ? -1 - collapse : elapsed;
-    if (effect.species == SpiritCatalog::Eater || effect.set == SpiritCatalog::SkeletonSkills)
+    if (effect.species == SpiritCatalog::Eater || effect.species == SpiritCatalog::Skeleton)
     {
         // A world-space dome grows from the caster; new realms retain the map beneath the fog.
         const bool eater = effect.species == SpiritCatalog::Eater;
@@ -250,7 +250,7 @@ void DrawSpiritRealmShell()
         const float alpha = enter * fade * (.18f + .22f * std::sin(phase * 3.14159f));
         if (effect.species == SpiritCatalog::Eater)
             r.EnergyParticle(p, 3.5f, 12, .4f + elapsed, Color(.8f, .13f, .5f, alpha), elapsed, true);
-        else if (effect.set == SpiritCatalog::SkeletonSkills)
+        else if (effect.species == SpiritCatalog::Skeleton)
             r.EnergyParticle(p, 2.4f, 9, -.5f, Color(.77f, 1.1f, 1.15f, alpha), elapsed, true);
         else if (IsStagR(effect))
             r.EnergyParticle(p, 2.2f, 1.3f, elapsed + i,
@@ -308,7 +308,7 @@ void DrawDomainPortrait()
             r.Text(x + 103, y + 19, "영역 전개", Color(tint.r, tint.g, tint.b, alpha));
             const char* title = IsStagR(*realm) ? "길지기의 성역"
                                 : realm->species == SpiritCatalog::Eater ? "통곡의 심연"
-                                : realm->set == SpiritCatalog::SkeletonSkills ? "백골의 묘역"
+                                : realm->species == SpiritCatalog::Skeleton ? "백골의 묘역"
                                 : names[realm->set - 1];
             r.Text(x + 25, y + 41, title, Color(.95f, .95f, 1, alpha));
         }
@@ -320,7 +320,7 @@ void DrawDomainPortrait()
         {
             continue;
         }
-        const bool special = effect.species == SpiritCatalog::Eater || effect.set == SpiritCatalog::SkeletonSkills;
+        const bool special = effect.species == SpiritCatalog::Eater || effect.species == SpiritCatalog::Skeleton;
         SpriteSheet& portrait = special ? spiritSheets[effect.species]
                                 : IsStagR(effect) ? stagPortrait
                                 : effect.set == 0 ? domainPortrait : spiritPortraits[effect.set - 1];

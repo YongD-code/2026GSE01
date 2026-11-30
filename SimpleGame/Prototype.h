@@ -1009,6 +1009,7 @@ class Prototype
         }
         levelOne.captureRules.Load();
         levelOne.LoadCombat();
+        WarmSignatureBones();
         world.Stream(camera, player, width, height);
     }
 

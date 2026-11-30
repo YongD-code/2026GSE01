@@ -28,7 +28,7 @@ inline int Skills(int species)
     {
     case Stag: return StagSkills;
     case Eater: return EaterSkills;
-    case Skeleton: return 3;
+    case Skeleton: return SkeletonSkills;
     case Hound: return 2;
     default: return species >= Forgotten && species <= Saint ? species + 1 : 1;
     }
@@ -207,7 +207,7 @@ inline const Definition& Get(int species)
           -1,
           L"Assets/Spirits/Runtime/skeleton.meshbin",
           0,
-          Hands,
+          Skeleton,
           false,
           1,
           "dangerous"}}};

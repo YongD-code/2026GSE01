@@ -62,7 +62,7 @@ static SignatureTuning SignatureSpec(int species, int slot)
         {none, {.26f, 1.5f, 9.f, 235, 55, 1.12f, 3}, {.14f, .38f, 10.f, 210, 66, 1.15f, 1},
          {1.15f, 4.1f, 40.f, 245, 175, .56f, 6}}
     };
-    return species == SpiritCatalog::Eater && slot >= 0 && slot < 4
+    return species >= 0 && species < SpiritCatalog::Count && slot >= 0 && slot < 4
                ? rows[species][slot] : none;
 }
 
@@ -617,9 +617,10 @@ const char* SkillName(int set, int slot, int species = -1) const
         static const char* names[] = {"원혼 포식", "통곡의 파동", "그림자 습격", "통곡의 심연"};
         return names[slot];
     }
-    if (set == 3 && slot == 0 && species == SpiritCatalog::Skeleton)
+    if (set == SpiritCatalog::SkeletonSkills)
     {
-        return "골편 사출";
+        static const char* names[] = {"골편 사출", "골격 봉쇄", "사각 침투", "백골의 묘역"};
+        return names[slot];
     }
     if (set == SpiritCatalog::StagSkills)
     {
@@ -676,9 +677,20 @@ const char* SkillDescription(int set, int slot, int species = -1) const
             "컷인 후 심연 전개 · 235 범위 6회 피해·속박·흡수 / 42초"};
         return descriptions[slot];
     }
-    if (set == 3 && slot == 0 && species == SpiritCatalog::Skeleton)
+    if (set == SpiritCatalog::SkeletonSkills)
     {
-        return "골편 3개를 전방 280 범위로 사출 · 피해 1.8배 · 일반 적 짧은 경직 / 재사용 5초";
+        static const char* descriptions[] = {
+            "골편 3개를 전방 280 범위로 사출 · 피해 1.8배 · 일반 적 경직 / 5초",
+            "좌우 골격 기둥 3개를 차례로 솟게 하여 적 발목 봉쇄 / 9초",
+            "210 이내로 침투 · 착지 주변 피해, 후방이면 50% 추가 / 10초",
+            "컷인 후 묘역 전개 · 지정 범위에 6차례 골격 파동 / 40초"};
+        return descriptions[slot];
+    }
+    if (species == SpiritCatalog::Hound && slot > 0)
+    {
+        static const char* descriptions[] = {"", "지정 범위 피해와 4초 둔화",
+                                             "2초 가속과 짧은 무적", "행렬이 전진하며 지속 피해"};
+        return descriptions[slot];
     }
     if (set == SpiritCatalog::StagSkills)
     {
@@ -706,21 +718,21 @@ const char* SkillDescription(int set, int slot, int species = -1) const
          "푸른 구체로 2.5초간 적 흡인·지속 피해",
          "거대 영역 · 본체 가속 / 일반 적 정지 / 보스·투사체 감속"},
         {"0.45초 응축 후 전방 320 범위에 부채꼴 비명 피해",
-         "원혼이 지정 범위를 붙잡아 피해·1.5초 결박",
-         "2초 가속과 짧은 무적",
-         "원혼들이 합창하는 영역에 지속 피해"},
+         "원혼 속박 · 일반 적 1.4초 경직, 보스 둔화 / 9초",
+         "유체 이탈 · 1.8초 가속과 0.65초 무적 / 11초",
+         "자신 주변 합창 영역 · 6회 피해와 두 차례 공포 / 40초"},
         {"윤환을 던져 왕복 경로에 각각 피해·둔화",
-         "지정 범위 피해와 4초 둔화",
-         "2초 가속과 짧은 무적",
-         "행렬이 전진하며 경로의 적에게 지속 피해"},
+         "지정 지점에 결박의 불길 3회 발생 · 둔화 / 10초",
+         "175 이내 돌진 · 경로의 적에게 참격 / 10초",
+         "전진하는 망자의 행렬로 경로 6회 타격 / 40초"},
         {"0.45초 준비 후 전방 부채꼴 피해·밀치기",
-         "지정 범위 피해와 1.5초 결박",
-         "본체 체력 회복과 1.5초 보호",
-         "조종 주령 중심 결계로 지속 피해·보호"},
+         "손의 속박 · 일반 적 결박, 적중 시 반격 충전 / 9초",
+         "본체 12 회복, 잠시 무적·반격 충전 / 12초",
+         "자신 주변 결계 6회 타격, 발동 시 1.5초 보호 / 42초"},
         {"지정 지점의 문양 3개가 순차 폭발·둔화",
-         "지정 범위 피해와 3초 둔화",
-         "본체와 조종 중인 성자의 체력 25 회복",
-         "종의 파동이 지정 영역에 지속 피해"}};
+         "삼중 낙인 · 지정 범위 3회 심판·둔화 / 11초",
+         "본체 12·성자 20 회복, 짧은 보호 / 15초",
+         "지정 영역에 종의 파동 6회, 마지막 심판 강화 / 44초"}};
     return descriptions[set][slot];
 }
 
