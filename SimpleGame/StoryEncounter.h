@@ -17,7 +17,9 @@ constexpr int Gar = 18;
 constexpr int CityKnight = 19;
 constexpr int CityEcho = 20;
 constexpr int MirrorFaces = 21;
-constexpr int MaxId = MirrorFaces;
+constexpr int FailedHeir = 22;
+constexpr int MemoryKing = 23;
+constexpr int MaxId = MemoryKing;
 
 inline bool ShrineEncounter(int id)
 {
@@ -68,17 +70,19 @@ inline const Definition& Get(int id)
          {"성흔기사 가르", SpiritCatalog::Forgotten, -1, 94, false, 12, 0},
          {"통곡하는 기사", SpiritCatalog::Skeleton, -1, 98, true, 12},
          {"거짓 기억의 환영", SpiritCatalog::Forgotten, -1, 79, false},
-         {"천 개의 얼굴", SpiritCatalog::Forgotten, -1, 118, false}}};
+         {"천 개의 얼굴", SpiritCatalog::Forgotten, -1, 118, false},
+         {"실패 계승체", SpiritCatalog::Skeleton, -1, 115, false, 12},
+         {"기억을 먹는 왕", SpiritCatalog::Eater, -1, 142, false, 15}}};
     return definitions[id >= 0 && id < int(definitions.size()) ? id : 0];
 }
 
 inline int AttackType(int id, int species)
 {
-    if (id == BellWraith || id == MirrorFaces)
+    if (id == BellWraith || id == MirrorFaces || id == MemoryKing)
     {
         return 3;
     }
-    if (id == CityKnight)
+    if (id == CityKnight || id == FailedHeir)
         return 0;
     const int humanAttack = Get(id).humanAttack;
     return humanAttack >= 0 ? humanAttack : SpiritCatalog::Get(species).combatType;

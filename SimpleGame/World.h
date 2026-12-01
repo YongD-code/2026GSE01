@@ -58,7 +58,7 @@ class World
     {
         return (p.x >= 1740 - margin && p.x <= 2680 + margin && p.y >= 100 - margin &&
                 p.y <= 480 + margin) ||
-               CityReserved(p, margin);
+               CityReserved(p, margin) || LabReserved(p, margin);
     }
 
     static bool CityReserved(WorldPoint p, double margin = 0)
@@ -67,7 +67,13 @@ class World
                p.y >= -1235 - margin && p.y <= -450 + margin;
     }
 
-    static constexpr int BossRoomCount = 8;
+    static bool LabReserved(WorldPoint p, double margin = 0)
+    {
+        return p.x >= 6040 - margin && p.x <= 7400 + margin &&
+               p.y >= -1130 - margin && p.y <= -330 + margin;
+    }
+
+    static constexpr int BossRoomCount = 10;
 
     static WorldObject BossRoomBounds(int index)
     {
@@ -347,6 +353,8 @@ class World
         {
             return "죽은 자의 도시";
         }
+        if (LabReserved(p))
+            return "지하 연구시설";
         const int village = VillageAt(p);
         if (village >= 0)
             return VillageName(village);

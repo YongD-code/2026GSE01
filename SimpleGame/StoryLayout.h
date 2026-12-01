@@ -33,6 +33,26 @@ inline constexpr std::array<WorldPoint, 3> CityArchive = {{{2485, -980}, {2610, 
 inline constexpr std::array<WorldPoint, 3> CityAnchors = {{{2095, -1100}, {2220, -1150}, {2485, -1185}}};
 inline constexpr WorldPoint CityRaen = {2420, -1195};
 inline constexpr WorldPoint CityFacility = {2350, -1215};
+inline constexpr WorldPoint LabEntry = {6135, -420};
+inline constexpr WorldPoint LabAccess = {6240, -420};
+inline constexpr WorldPoint LabOldRecord = {6380, -420};
+inline constexpr std::array<WorldPoint, 3> LabResearch = {{{6200, -650}, {6380, -650}, {6530, -650}}};
+inline constexpr WorldPoint LabRaen = {6670, -620};
+inline constexpr std::array<WorldPoint, 2> LabPipes = {{{6750, -780}, {7080, -780}}};
+inline constexpr WorldPoint LabSeparator = {7010, -900};
+inline constexpr WorldPoint LabVictim = {6900, -780};
+inline constexpr WorldPoint LabSurvivor = {7180, -620};
+inline constexpr WorldPoint LabReturnDevice = {6500, -900};
+inline constexpr WorldPoint LabReturnRecord = {6370, -920};
+inline constexpr WorldPoint LabMemory = {6260, -900};
+inline constexpr WorldPoint LabManifest = {7140, -450};
+inline constexpr WorldPoint LabPlan = {7290, -450};
+inline constexpr WorldPoint LabPowerGate = {7280, -800};
+inline constexpr std::array<WorldPoint, 2> LabPowerSeals = {{{6775, -1475}, {7085, -1475}}};
+inline constexpr WorldPoint LabEvacuation = {6930, -1380};
+inline constexpr WorldPoint LabCore = {6930, -1600};
+inline constexpr WorldPoint LabReturnRaen = {6590, -900};
+inline constexpr WorldPoint LabSuccessor = {6560, -805};
 constexpr double SaintSealInteractRange = 55;
 
 struct OrderGuard
@@ -205,8 +225,34 @@ inline const std::vector<Site>& Sites()
         {"city_anchor_a", "기억의 고정점 · 화덕", Kind::Evidence, CityAnchors[0], "C305", ""},
         {"city_anchor_b", "기억의 고정점 · 기사", Kind::Evidence, CityAnchors[1], "C305", ""},
         {"city_anchor_c", "기억의 고정점 · 길 표시", Kind::Evidence, CityAnchors[2], "C305", ""},
-        {"raen_city", "라엔", Kind::Adult, CityRaen, "C307", ""},
-        {"city_facility", "지하 시설의 입구", Kind::Evidence, CityFacility, "C307", ""}};
+        {"raen_city", "라엔", Kind::Adult, CityRaen, "C307", "C400"},
+        {"city_facility", "지하 시설의 입구", Kind::Evidence, CityFacility, "C307", ""},
+        {"lab_exit", "도시행 귀환문", Kind::Evidence, LabEntry, "C400", ""},
+        {"lab_access", "지하 출입 장치", Kind::Evidence, LabAccess, "C400", ""},
+        {"lab_old_record", "본래의 연구 기록", Kind::Evidence, LabOldRecord, "C400", ""},
+        {"lab_creation", "라엔의 생성 기록", Kind::Evidence, LabResearch[0], "C401", ""},
+        {"lab_body_plan", "인공 육체 도면", Kind::Evidence, LabResearch[1], "C401", ""},
+        {"lab_occupation", "마자크의 점거 기록", Kind::Evidence, LabResearch[2], "C401", ""},
+        {"raen_lab", "라엔", Kind::Adult, LabRaen, "C401", "C406"},
+        {"lab_pipe_a", "서쪽 주입 관로", Kind::Evidence, LabPipes[0], "C402_RESCUE", ""},
+        {"lab_pipe_b", "동쪽 주입 관로", Kind::Evidence, LabPipes[1], "C402_RESCUE", ""},
+        {"lab_separator", "외부 주력 분리기", Kind::Evidence, LabSeparator, "C402_RESCUE", ""},
+        {"lab_victim", "변이 중인 피해자", Kind::Spirit, LabVictim, "C402_RESCUE", "C402_RETURN", -1, {},
+         SpiritCatalog::Forgotten},
+        {"lab_survivor", "구출된 피해자", Kind::Adult, LabSurvivor, "C402_RESCUE", "", 1,
+         {{{0, 4, 2, 0}}, .95f}},
+        {"lab_return_device", "자아 귀환 장치", Kind::Evidence, LabReturnDevice, "C402_RETURN", ""},
+        {"lab_return_record", "귀환 시험 기록", Kind::Evidence, LabReturnRecord, "C402_RETURN", ""},
+        {"lab_memory", "분리된 옛 기억 조각", Kind::Evidence, LabMemory, "C403", "C403_ROUTE"},
+        {"lab_manifest", "최종 인계 기록", Kind::Evidence, LabManifest, "C403_ROUTE", ""},
+        {"lab_seven_plan", "칠흔 도면", Kind::Evidence, LabPlan, "C403_ROUTE", ""},
+        {"lab_power_a", "서쪽 동력 봉쇄 장치", Kind::Evidence, LabPowerSeals[0], "C404", "C406"},
+        {"lab_power_b", "동쪽 동력 봉쇄 장치", Kind::Evidence, LabPowerSeals[1], "C404", "C406"},
+        {"lab_evacuation", "피해자 대피 결계", Kind::Evidence, LabEvacuation, "C405", "C406"},
+        {"lab_core", "드러난 동력 핵", Kind::Evidence, LabCore, "C405", "C406"},
+        {"raen_return", "라엔", Kind::Adult, LabReturnRaen, "C406", ""},
+        {"lab_successor", "새 전승자", Kind::Adult, LabSuccessor, "C407", "", 4,
+         {{{1, 3, 1, 2}}, 1.04f}}};
     return sites;
 }
 
@@ -253,7 +299,12 @@ inline const std::vector<WorldObject>& Buildings()
                                                        {0, 2015, -795, 80, 105, 91},
                                                        {0, 2600, -795, 58, 105, 94},
                                                        {0, 2015, -1050, 130, 65, 99},
-                                                       {0, 2430, -1120, 160, 90, 146}};
+                                                       {0, 2430, -1120, 160, 90, 146},
+                                                       {2, 6100, -1080, 30, 36, 102},
+                                                       {2, 7350, -1080, 30, 36, 102},
+                                                       {2, 6100, -361, 30, 24, 100},
+                                                       {2, 7350, -361, 30, 24, 100},
+                                                       {2, 6600, -1100, 32, 35, 108}};
     return buildings;
 }
 } // namespace StoryLayout

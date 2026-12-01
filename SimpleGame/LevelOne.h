@@ -411,6 +411,14 @@ class LevelOne
         int welcome = 0, supplies = 0, meal = 0, evidence = 0;
         int knightRelic = 0, knightChoice = 0, archive = 0, anchors = 0;
     } city;
+    struct LabProgress
+    {
+        int access = 0, research = 0, raenAnswer = 0;
+        int rescue = 0, returnStudy = 0, memoryChoice = 0, route = 0;
+        int powerSeals = 0, evacuated = 0, coreDestroyed = 0;
+        int officialDeath = 0, returned = 0, raenCost = 0, successor = 0, aftermath = 0;
+        WorldPoint escort = {0, 0};
+    } lab;
     bool eaterSealReady = false;
     int finishedAdvancedRemnants = 0;
     int advancedCaptureFailures[2] = {};
@@ -718,12 +726,17 @@ class LevelOne
         {
             return;
         }
-        if (enemy.boss == StoryEncounter::MirrorFaces)
+        if (enemy.boss == StoryEncounter::MirrorFaces || enemy.boss == StoryEncounter::FailedHeir)
         {
             if (enemy.mirrorSecondPhase && enemy.phase == 4)
                 return;
             if (!enemy.mirrorSecondPhase)
                 damage = (std::min)(damage, (std::max)(0.f, enemy.health - enemy.maximum * .5f));
+        }
+        if (enemy.boss == StoryEncounter::MemoryKing && !lab.coreDestroyed)
+        {
+            const float floor = enemy.maximum * (lab.powerSeals == 3 ? .2f : .5f);
+            damage = (std::min)(damage, (std::max)(0.f, enemy.health - floor));
         }
         if (feedback && damage > 0 && enemy.flash <= .05f)
         {
@@ -843,12 +856,15 @@ class LevelOne
     {
         return (enemy.boss >= 1 && enemy.boss <= 4) || enemy.boss == 12 ||
                enemy.boss == StoryEncounter::Gar || enemy.boss == StoryEncounter::MirrorFaces ||
-               enemy.boss == StoryEncounter::CityKnight;
+               enemy.boss == StoryEncounter::CityKnight || enemy.boss == StoryEncounter::FailedHeir ||
+               enemy.boss == StoryEncounter::MemoryKing;
     }
 
     static int EnemyAttackType(const Enemy& enemy)
     {
         if (enemy.boss == StoryEncounter::MirrorFaces && enemy.mirrorSecondPhase)
+            return 2;
+        if ((enemy.boss == StoryEncounter::FailedHeir || enemy.boss == StoryEncounter::MemoryKing) && enemy.mirrorSecondPhase)
             return 2;
         return StoryEncounter::AttackType(enemy.boss, enemy.type);
     }
@@ -940,6 +956,10 @@ class LevelOne
             enemy.maximum = 85.f;
         else if (id == StoryEncounter::MirrorFaces)
             enemy.maximum = 680.f;
+        else if (id == StoryEncounter::FailedHeir)
+            enemy.maximum = 480.f;
+        else if (id == StoryEncounter::MemoryKing)
+            enemy.maximum = 820.f;
         enemy.health = enemy.maximum;
         enemies.push_back(enemy);
     }
@@ -1784,14 +1804,20 @@ class LevelOne
             AttackGar(enemy, player, dt, blocked, companion, equipped);
             return;
         }
-        if (enemy.boss == StoryEncounter::MirrorFaces)
+        if (enemy.boss == StoryEncounter::MirrorFaces || enemy.boss == StoryEncounter::FailedHeir ||
+            enemy.boss == StoryEncounter::MemoryKing)
         {
-            if (!enemy.mirrorSecondPhase && enemy.health <= enemy.maximum * .5f)
+            const bool king = enemy.boss == StoryEncounter::MemoryKing;
+            if (!enemy.mirrorSecondPhase && enemy.health <= enemy.maximum * (king ? .2f : .5f) + .01f &&
+                (!king || lab.powerSeals == 3))
             {
                 enemy.mirrorSecondPhase = true;
                 enemy.phase = 4;
                 enemy.phaseTime = .95f;
-                notice = "천 개의 얼굴 · 라엔의 모습을 흉내 내기 시작했다. 실제 라엔이 아니다.";
+                notice = king ? "기억을 먹는 왕 · 동력 핵이 노출되었다. 대피 통로를 지켜라." :
+                    enemy.boss == StoryEncounter::MirrorFaces ?
+                    "천 개의 얼굴 · 라엔의 모습을 흉내 내기 시작했다. 실제 라엔이 아니다." :
+                    "실패 계승체 · 기록된 투사체 전투를 재현한다.";
             }
             if (enemy.phase == 4)
             {
@@ -2308,8 +2334,9 @@ class LevelOne
             }
             const double distance = Distance(enemyTarget, enemy.position);
             const bool protectedCity = enemy.boss == 0 &&
-                (World::CityReserved(enemyTarget) || World::CityReserved(enemy.position));
-            if (protectedCity && (enemy.alerted || World::CityReserved(enemy.position)))
+                (World::CityReserved(enemyTarget) || World::CityReserved(enemy.position) ||
+                 World::LabReserved(enemyTarget) || World::LabReserved(enemy.position));
+            if (protectedCity && (enemy.alerted || World::CityReserved(enemy.position) || World::LabReserved(enemy.position)))
             {
                 enemy.alerted = false;
                 enemy.returning = true;
@@ -2449,7 +2476,7 @@ class LevelOne
                 }
                 if (shot.hostile)
                 {
-                    if (World::CityReserved(shot.position) && arenaBoss != StoryEncounter::CityKnight &&
+                    if ((World::CityReserved(shot.position) || World::LabReserved(shot.position)) && arenaBoss != StoryEncounter::CityKnight &&
                         arenaBoss != StoryEncounter::CityEcho)
                     {
                         shot.remaining = 0;
