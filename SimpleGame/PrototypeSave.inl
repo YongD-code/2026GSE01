@@ -187,7 +187,7 @@ void RefreshSavedStoryDialogue()
 {
     if (chapter.choicePending)
     {
-        if (!ShrineChoiceOpen() && !GarChoiceOpen() && !CityChoiceOpen())
+        if (!ShrineChoiceOpen() && !GarChoiceOpen() && !CityChoiceOpen() && !LabChoiceOpen())
         {
             Say("마을 아이", "아이에게 동생의 행방을 물어볼까요?");
         }
@@ -346,6 +346,21 @@ bool LoadProgress(bool startup = false, int slot = 0)
         };
         state.player = repairCity(state.player);
         state.spirit = repairCity(state.spirit);
+    }
+    if (state.formatVersion < 18)
+    {
+        const auto repairLab = [&](WorldPoint p)
+        {
+            if (const auto* room = StoryRoom::At(p))
+                if (room->encounter == StoryEncounter::FailedHeir || room->encounter == StoryEncounter::MemoryKing)
+                {
+                    const auto bounds = StoryRoom::Bounds(*room);
+                    return Population::OpenPoint({bounds.x + bounds.w * .5, bounds.y + bounds.d + 48}, blocked);
+                }
+            return World::LabReserved(p, 16) && blocked(p) ? Population::OpenPoint(p, blocked) : p;
+        };
+        state.player = repairLab(state.player);
+        state.spirit = repairLab(state.spirit);
     }
     if (state.formatVersion < 7)
     {

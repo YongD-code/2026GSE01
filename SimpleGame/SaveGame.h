@@ -15,7 +15,7 @@
 class SaveGame
 {
   public:
-    static constexpr int CurrentVersion = 17;
+    static constexpr int CurrentVersion = 18;
 
     struct State
     {
@@ -250,6 +250,13 @@ class SaveGame
         {
             a.Fields(l.city.welcome, l.city.supplies, l.city.meal, l.city.evidence,
                      l.city.knightRelic, l.city.knightChoice, l.city.archive, l.city.anchors);
+        }
+        if (version >= 18)
+        {
+            a.Fields(l.lab.access, l.lab.research, l.lab.raenAnswer, l.lab.rescue, l.lab.returnStudy,
+                     l.lab.memoryChoice, l.lab.route, l.lab.powerSeals, l.lab.evacuated, l.lab.coreDestroyed,
+                     l.lab.officialDeath, l.lab.returned, l.lab.raenCost, l.lab.successor, l.lab.aftermath);
+            a.Fields(l.lab.escort.x, l.lab.escort.y);
         }
         std::string rng;
         if (!a.reading)
@@ -727,6 +734,41 @@ class SaveGame
             (!Number(l.advancedCaptureFailures[0], 0, 4) ||
              !Number(l.advancedCaptureFailures[1], 0, 4)))
             return false;
+        if (s.formatVersion >= 18)
+        {
+            const auto& lab = l.lab;
+            const int access = authored.Index("C400"), research = authored.Index("C401"), failed = authored.Index("C402"),
+                      rescue = authored.Index("C402_RESCUE"), study = authored.Index("C402_RETURN"),
+                      memory = authored.Index("C403"), route = authored.Index("C403_ROUTE"),
+                      power = authored.Index("C404"), evac = authored.Index("C405"), returned = authored.Index("C406"),
+                      aftermath = authored.Index("C407");
+            const auto bounded = [&](int value, int stage, int maximum)
+            {
+                return Number(value, 0, maximum) && (c.step >= stage || value == 0) &&
+                       (c.step <= stage || value == maximum);
+            };
+            const auto mask = [&](int value, int stage, int maximum)
+            {
+                return bounded(value, stage, maximum) && (value == 0 || value == 1 || value == 3 || value == 7);
+            };
+            const bool failedDown = l.resolvedBosses.count(StoryEncounter::FailedHeir) != 0;
+            const bool kingDown = l.resolvedBosses.count(StoryEncounter::MemoryKing) != 0;
+            if (!mask(lab.access, access, 3) || !mask(lab.research, research, 7) ||
+                !Number(lab.raenAnswer, 0, 3) || (c.step <= research && lab.raenAnswer != 0) ||
+                (c.step > research && lab.raenAnswer == 0) || (c.step <= failed && failedDown) || (c.step > failed && !failedDown) ||
+                !bounded(lab.rescue, rescue, 5) || !mask(lab.returnStudy, study, 3) ||
+                !Point(lab.escort) || (lab.rescue >= 4 && !World::LabReserved(lab.escort)) ||
+                !Number(lab.memoryChoice, 0, 2) || (c.step <= memory && lab.memoryChoice != 0) ||
+                (c.step > memory && lab.memoryChoice == 0) || !mask(lab.route, route, 7) ||
+                c.step == evac || c.step == returned ||
+                lab.powerSeals != (c.step > power ? 3 : 0) ||
+                lab.evacuated != int(c.step > evac) || lab.coreDestroyed != int(c.step > evac) ||
+                lab.officialDeath != int(c.step > evac) || kingDown != (c.step > evac) ||
+                lab.returned != int(c.step > returned) || lab.raenCost != int(c.step > returned) ||
+                lab.successor != int(c.step > returned) || !mask(lab.aftermath, aftermath, 7) ||
+                (c.choicePending && c.step == research && lab.research != 7))
+                return false;
+        }
         const int orderFight = authored.Index("C201");
         const bool beforeOrderFight = c.step < orderFight;
         const auto defeatedGuards = l.resolvedBosses.count(StoryEncounter::OrderSwordsman) +
@@ -787,7 +829,8 @@ class SaveGame
             (c.step > garRecords && l.garRecords != 7) ||
             (c.choicePending && c.step != authored.Index("P001_WITNESS") &&
              c.step != shrineChoice && c.step != garChoice && c.step != authored.Index("C301") &&
-             c.step != authored.Index("C303") && c.step != authored.Index("C305")))
+             c.step != authored.Index("C303") && c.step != authored.Index("C305") &&
+             c.step != authored.Index("C401") && c.step != authored.Index("C403")))
         {
             return false;
         }
@@ -861,6 +904,7 @@ class SaveGame
                 }
                 if ((!e.weakened && l.resolvedBosses.count(e.boss)) ||
                     e.boss == StoryEncounter::CityEcho || e.boss == StoryEncounter::MirrorFaces ||
+                    e.boss == StoryEncounter::FailedHeir || e.boss == StoryEncounter::MemoryKing ||
                     (e.boss == StoryEncounter::CityKnight && !e.weakened) ||
                     (e.boss == StoryEncounter::OrderSealer && c.step < sealerFight) ||
                     e.boss == StoryEncounter::Gar ||
@@ -938,6 +982,21 @@ class SaveGame
             return true;
         }
         const int cityStart = chapter.Index("C300");
+        const int labStart = chapter.Index("C400");
+        if (labStart < int(chapter.quests.size()) && candidate.story == StoryHash(chapter, labStart))
+        {
+            if (candidate.chapter.step > labStart) return false;
+            candidate.story = currentStory;
+            if (candidate.chapter.step == labStart)
+            {
+                candidate.chapter.rewardPending = true;
+                candidate.dialogue = false;
+                candidate.speaker.clear();
+                candidate.message.clear();
+                candidate.messageTime = 0;
+            }
+            return true;
+        }
         if (cityStart < int(chapter.quests.size()) && candidate.story == StoryHash(chapter, cityStart))
         {
             if (candidate.chapter.step > cityStart) return false;
