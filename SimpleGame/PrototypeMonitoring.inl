@@ -7,6 +7,12 @@ const std::string monitorSession =
 
 struct MonitoringSnapshot
 {
+    struct CityActor
+    {
+        const StoryLayout::Site* site;
+        bool active, objective;
+    };
+    std::vector<CityActor> cityActors;
     Population population;
     Chapter chapter;
     std::vector<LevelOne::Enemy> enemies;
@@ -58,6 +64,9 @@ void PublishMonitoring()
     snapshot.sequence = ++monitorSequence;
     snapshot.timestamp = Monitoring::Timestamp();
     snapshot.nearby = snapshot.inWorld ? NearbyStory() : nullptr;
+    for (const auto& site : StoryLayout::Sites())
+        if (site.kind != StoryLayout::Kind::Evidence && site.id.compare(0, 5, "city_") == 0)
+            snapshot.cityActors.push_back({&site, snapshot.inWorld && StoryVisible(site), IsStoryObjective(&site)});
     if (snapshot.inWorld && !snapshot.nearby && snapshot.controlsActive)
     {
         if (const auto* resident = NearbyResident())
@@ -87,22 +96,25 @@ static std::string SerializeMonitoring(const MonitoringSnapshot& snapshot,
     const auto& speaker = snapshot.speaker;
     const auto& player = snapshot.player;
     const auto* nearby = snapshot.nearby;
-    constexpr int RegionCount = World::VillageCount + 4;
+    constexpr int RegionCount = World::VillageCount + 5;
     std::array<const char*, RegionCount> regionIds, regionNames;
     for (int village = 0; village < World::VillageCount; ++village)
     {
         regionIds[village] = World::VillageId(village);
         regionNames[village] = World::VillageName(village);
     }
-    const char* areaIds[] = {"outskirts", "ruins", "chapel", "wilderness"};
-    const char* areaNames[] = {"마을 외곽·묘역", "폐허·감금 시설", "예배당", "야외 탐험 구역"};
-    for (int area = 0; area < 4; ++area)
+    const char* areaIds[] = {"outskirts", "ruins", "chapel", "wilderness", "dead_city"};
+    const char* areaNames[] = {"마을 외곽·묘역", "폐허·감금 시설", "예배당", "야외 탐험 구역", "죽은 자의 도시"};
+    for (int area = 0; area < 5; ++area)
     {
         regionIds[World::VillageCount + area] = areaIds[area];
         regionNames[World::VillageCount + area] = areaNames[area];
     }
     auto regionOf = [](WorldPoint p)
     {
+        if (World::CityReserved(p)) return World::VillageCount + 4;
+        if (const auto* room = StoryRoom::At(p))
+            if (room->encounter == StoryEncounter::MirrorFaces) return World::VillageCount + 4;
         const int village = World::VillageAt(p);
         if (village >= 0)
         {
@@ -178,7 +190,7 @@ static std::string SerializeMonitoring(const MonitoringSnapshot& snapshot,
         const StoryLayout::Site* first = nullptr;
         for (const auto& site : StoryLayout::Sites())
         {
-            if (site.kind == StoryLayout::Kind::Evidence || site.spriteIndex != index)
+            if (site.kind == StoryLayout::Kind::Evidence || site.spriteIndex != index || site.id.compare(0, 5, "city_") == 0)
             {
                 continue;
             }
@@ -225,6 +237,27 @@ static std::string SerializeMonitoring(const MonitoringSnapshot& snapshot,
             ++activeNpc;
             ++regionNpc[regionOf(active->position)];
         }
+    }
+    for (const auto& entry : snapshot.cityActors)
+    {
+        const auto& site = *entry.site;
+        if (entry.active)
+        {
+            ++activeNpc;
+            ++regionNpc[World::VillageCount + 4];
+        }
+        npcs << ",{\"id\":" << Monitoring::Quote(site.id)
+             << ",\"name\":" << Monitoring::Quote(site.name)
+             << ",\"kind\":" << Monitoring::Quote(site.kind == StoryLayout::Kind::Spirit ? "neutral_spirit" : "story")
+             << ",\"part_indices\":" << partIndices(site.appearance)
+             << ",\"status\":" << Monitoring::Quote(entry.active ? (dialoguePending && speaker == site.name ? "talking" : "present") : "inactive")
+             << ",\"active\":" << (entry.active ? "true" : "false")
+             << ",\"home_region\":\"dead_city\",\"home_id\":null,\"home_address\":\"피난처\",\"health\":null"
+             << ",\"quest_target\":" << (entry.active && entry.objective ? "true" : "false")
+             << ",\"interactable\":" << (entry.active && &site == nearby && !controlling && snapshot.controlsActive ? "true" : "false")
+             << ",\"site_id\":" << (entry.active ? Monitoring::Quote(site.id) : "null")
+             << ",\"position\":" << (entry.active ? position(site.position) : "null")
+             << ",\"region\":" << (entry.active ? "\"dead_city\"" : "null") << '}';
     }
     for (const auto& npc : population.people)
     {
@@ -343,7 +376,7 @@ static std::string SerializeMonitoring(const MonitoringSnapshot& snapshot,
     {
         json << "null";
     }
-    json << ",\"counts\":{\"npc_registered\":" << StoryLayout::NpcCount + population.people.size()
+    json << ",\"counts\":{\"npc_registered\":" << StoryLayout::NpcCount + population.people.size() + snapshot.cityActors.size()
          << ",\"npc_active\":" << activeNpc
          << ",\"npc_autonomous\":" << (inWorld ? population.people.size() : 0)
          << ",\"npc_working\":" << npcWorking << ",\"npc_hunting\":" << npcHunting
