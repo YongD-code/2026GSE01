@@ -477,6 +477,17 @@ bool Prototype::GameUIClick(int x, int y)
     }
     if ((!chapter.choicePending && !levelOne.Dead()) || width < 480 || height < 360)
         return false;
+    if (LabChoiceOpen())
+    {
+        const auto labels = LabChoiceLabels();
+        for (int i = 0; i < 4; ++i)
+            if (labels[i][0] && ShrineChoiceButton(i).Contains(x, y))
+            {
+                ChooseLab(i + 1);
+                break;
+            }
+        return true;
+    }
     if (CityChoiceOpen())
     {
         const auto labels = CityChoiceLabels();

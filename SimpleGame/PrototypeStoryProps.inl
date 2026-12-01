@@ -157,7 +157,14 @@ void Prototype::StoryProp(const StoryLayout::Site& site, WorldPoint at)
         (site.id == "city_anchor_a" && (levelOne.city.anchors & 1)) ||
         (site.id == "city_anchor_b" && (levelOne.city.anchors & 2)) ||
         (site.id == "city_anchor_c" && (levelOne.city.anchors & 4)) ||
-        (site.id == "city_facility" && chapter.step > chapter.Index("C307"));
+        (site.id == "city_facility" && chapter.step > chapter.Index("C307")) ||
+        (site.id == "lab_access" && (levelOne.lab.access & 1)) ||
+        (site.id == "lab_pipe_a" && levelOne.lab.rescue >= 1) ||
+        (site.id == "lab_pipe_b" && levelOne.lab.rescue >= 2) ||
+        (site.id == "lab_separator" && levelOne.lab.rescue >= 3) ||
+        (site.id == "lab_power_a" && (levelOne.lab.powerSeals & 1)) ||
+        (site.id == "lab_power_b" && (levelOne.lab.powerSeals & 2)) ||
+        (site.id == "lab_evacuation" && levelOne.lab.evacuated);
     const std::string key = cachePrefix + site.id +
                             (StoryCharacterModel(site.id) ? ":workstation" : "") +
                             (collected ? ":collected" : ":present");
@@ -298,6 +305,79 @@ void Prototype::StoryProp(const StoryLayout::Site& site, WorldPoint at)
             lantern(29, -25);
             if (site.id == "gar_copy")
                 box(-27, -8, 20, 16, 8, timber);
+        }
+        else if (site.id == "lab_pipe_a" || site.id == "lab_pipe_b" ||
+                 site.id == "lab_power_a" || site.id == "lab_power_b")
+        {
+            box(-24, -24, 48, 48, 9, metal);
+            box(-14, -14, 28, 28, 52, Color(.36f, .40f, .45f));
+            const Color signal = collected ? Color(.24f, .34f, .32f) : Color(.86f, .31f, .43f);
+            for (int i = -1; i <= 1; ++i)
+            {
+                line(i * 9, -16, 12, i * 9, -16, collected ? 22 : 61, 5, signal);
+                line(i * 9, -16, 12, i * 9, -30, 3, 3, metal);
+            }
+            const auto head = p(0, 0, 56);
+            r.Ellipse(head.x, head.y, 11, 5, signal);
+        }
+        else if (site.id == "lab_separator" || site.id == "lab_access")
+        {
+            box(-24, -20, 48, 40, 10, metal);
+            box(-17, -12, 34, 24, 38, stone);
+            const Color signal = collected ? Color(.48f, .91f, .63f) : Color(.96f, .60f, .23f);
+            r.Quad(p(-14, -14, 31), p(14, -14, 31), p(14, 9, 42), p(-14, 9, 42), ink);
+            for (int i = 0; i < 4; ++i)
+                line(-9, -10 + i * 4., 34 + i * 1.5, 9, -10 + i * 4., 34 + i * 1.5, 2, signal);
+        }
+        else if (site.id == "lab_return_device")
+        {
+            box(-42, -25, 84, 50, 10, metal);
+            box(-33, -17, 66, 34, 13, Color(.39f, .49f, .47f));
+            for (int side = -1; side <= 1; side += 2)
+            {
+                box(side * 41 - 7, -8, 14, 16, 64, stone);
+                line(side * 41, 0, 65, side * 25, 0, 83, 6, metal);
+                line(side * 25, 0, 83, 0, 0, 90, 5, metal);
+                line(side * 33, 0, 62, side * 17, 0, 76, 3, Color(.37f, .83f, .65f));
+            }
+            const auto glow = p(0, 0, 18);
+            r.Ellipse(glow.x, glow.y, 22, 7, Color(.30f, .71f, .58f, .68f));
+        }
+        else if (site.id == "lab_memory" || site.id == "lab_core")
+        {
+            const float scale = site.id == "lab_core" ? 1.8f : 1.f;
+            box(-24 * scale, -18 * scale, 48 * scale, 36 * scale, 8, metal);
+            const Color light = site.id == "lab_core" ? Color(.88f, .28f, .51f) : Color(.58f, .89f, 1.f);
+            r.Triangle(p(-15 * scale, 0, 25), p(0, 0, 60 * scale), p(15 * scale, 0, 25), light);
+            r.Triangle(p(-15 * scale, 0, 25), p(15 * scale, 0, 25), p(0, 0, 9), Color(.28f, .36f, .44f));
+            const auto gleam = p(0, 0, 31 * scale);
+            r.Ellipse(gleam.x, gleam.y, 5 * scale, 5 * scale, Color(1.f, .90f, .91f));
+        }
+        else if (site.id == "lab_evacuation")
+        {
+            const Color signal = collected ? Color(.65f, .93f, .45f) : Color(.39f, .78f, .86f);
+            for (int i = 0; i < 24; ++i)
+            {
+                const double a = i * 6.2831853 / 24, b = (i + 1) * 6.2831853 / 24;
+                r.Line(p(std::cos(a) * 72, std::sin(a) * 72, 2), p(std::cos(b) * 72, std::sin(b) * 72, 2), 3, signal);
+            }
+        }
+        else if (site.id == "lab_exit")
+        {
+            for (int side = -1; side <= 1; side += 2)
+                box(side * 46 - 8, -12, 16, 24, 84, metal);
+            line(-58, 0, 87, 58, 0, 87, 8, stone);
+            line(-39, 0, 75, 39, 0, 75, 3, Color(.46f, .83f, .72f));
+        }
+        else if (site.kind == StoryLayout::Kind::Evidence && site.id.compare(0, 4, "lab_") == 0)
+        {
+            box(-28, -20, 56, 40, 25, metal);
+            r.Quad(p(-19, -13, 26), p(19, -13, 26), p(19, 13, 26), p(-19, 13, 26), paper);
+            for (int row = 0; row < 4; ++row)
+                line(-14, -9 + row * 6, 27, 14, -9 + row * 6, 27, 1.4f, ink);
+            if (site.id == "lab_body_plan" || site.id == "lab_seven_plan")
+                for (int mark = 0; mark < 5; ++mark)
+                    line(-12 + mark * 6, -11, 28, -12 + mark * 6, 11, 28, 1.2f, Color(.4f, .50f, .65f));
         }
         else if (site.id == "city_grain")
         {

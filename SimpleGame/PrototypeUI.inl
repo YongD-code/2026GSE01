@@ -40,6 +40,8 @@ const char* CompletedStoryTitle() const
     {
         return "퀘스트 데이터 없음";
     }
+    if (chapter.step > chapter.Index("C407"))
+        return "4장 완료 · 계승자";
     if (chapter.step > chapter.Index("C307"))
         return "3장 완료 · 죽은 자의 도시";
     if (chapter.step > chapter.Index("C208"))
@@ -177,6 +179,20 @@ std::vector<std::string> JournalEntries()
             add("기록관 · 백 년 전 참사와 최근 실험은 다른 사건. 지시자 마자크.");
         if (levelOne.resolvedBosses.count(StoryEncounter::MirrorFaces))
             add("기억의 핵 · 거울 회랑에서 회수");
+        if (levelOne.lab.research == 7)
+            add("연구 기록 · 라엔은 옛 기억을 계승한 별개의 존재. 마자크가 시설을 점거했다.");
+        if (levelOne.lab.raenAnswer)
+            add("라엔과의 대화 · 선택 " + std::to_string(levelOne.lab.raenAnswer));
+        if (levelOne.lab.rescue == 5)
+            add("구조 기록 · 관로 차단 → 외부 주력 분리 → 피해자 대피 완료");
+        if (levelOne.lab.returnStudy == 3)
+            add("귀환 조건 · 남아 있는 자아, 복구 가능한 원래 몸, 작동 장치");
+        if (levelOne.lab.memoryChoice)
+            add(levelOne.lab.memoryChoice == 1 ? "옛 기억 · 인연 봉인권에 보존" : "옛 기억 · 라엔에게 반환");
+        if (levelOne.lab.route == 7)
+            add("칠흔 도면 · 최종 의식장 이송 경로 확보");
+        if (levelOne.lab.returned)
+            add("귀환 결과 · 주인공 생존, 라엔의 옛 기억 일부 소모, 새 전승자 탄생");
         if (levelOne.resolvedBosses.count(StoryEncounter::EaterBoss) &&
             !(levelOne.finishedAdvancedRemnants & 1))
             add("고급 잔영 · 울음 먹는 자 / 공동묘지 묘역 내부");
@@ -631,7 +647,8 @@ void DrawMinimap()
     r.Triangle({cx, cy - 5}, {cx - 4, cy + 4}, {cx + 4, cy + 4}, Color(1, 1, 1));
     const auto* arena = StoryRoom::At(focus);
     const char* arenaNames[] = {
-        "순례길", "감금실", "수호전당", "기도 안뜰", "수도사 내전", "성자 예배당", "봉인진", "거울 회랑"};
+        "순례길", "감금실", "수호전당", "기도 안뜰", "수도사 내전", "성자 예배당", "봉인진", "거울 회랑",
+        "실패 계승실", "칠흔 동력실"};
     r.Text(box.x + 10,
            box.y + 20,
            arena                           ? arenaNames[arena->slot]
@@ -709,6 +726,17 @@ void DrawQuestTracker()
         const auto count = CityTaskProgress(*quest);
         progress = float(count.first) / count.second;
         counter = std::to_string(count.first) + " / " + std::to_string(count.second);
+    }
+    else if (IsLabTask(*quest))
+    {
+        const auto count = LabTaskProgress(*quest);
+        progress = float(count.first) / count.second;
+        counter = std::to_string(count.first) + " / " + std::to_string(count.second);
+        if (quest->id == "C405" && !levelOne.lab.evacuated)
+        {
+            progress = labDefenseTime / LabDefenseDuration * .5f;
+            counter = std::to_string(int(labDefenseTime)) + " / " + std::to_string(int(LabDefenseDuration)) + "초";
+        }
     }
     else
     {
@@ -919,6 +947,18 @@ void HUD()
     if (chapter.choicePending || levelOne.Dead())
     {
         r.Rect(0, 0, sw, sh, Color(0, 0, 0, .76f));
+        if (LabChoiceOpen())
+        {
+            const float w = (std::min)(640.f, sw - 40), x = (sw - w) / 2;
+            const float y = (sh - 306.f) / 2;
+            Panel(x, y, w, 306);
+            r.Text(x + 24, y + 29, "계승자 · 기억의 선택", gold, true);
+            WrappedText(x + 24, y + 57, w - 48, LabChoiceQuestion(), ivory, 2);
+            const auto labels = LabChoiceLabels();
+            for (int i = 0; i < 4; ++i)
+                if (labels[i][0]) UIButton(ShrineChoiceButton(i), labels[i]);
+            return;
+        }
         if (CityChoiceOpen())
         {
             const float w = (std::min)(640.f, sw - 40), x = (sw - w) / 2;

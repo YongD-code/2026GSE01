@@ -52,6 +52,10 @@ class Prototype
         GarEscort,
         CityArrival,
         CityConfession,
+        LabReturnStudy,
+        LabDeath,
+        LabReturn,
+        LabDeparture,
         ArenaEntrance,
         ArenaVictory,
         ShrineEntrance,
@@ -302,6 +306,7 @@ class Prototype
         const auto* quest = chapter.Current();
         return site && quest &&
                ((IsCityTask(*quest) && !CityBattle() && Distance(site->position, CityObjectivePosition(*quest)) < 1.) ||
+                (IsLabChapter(*quest) && Distance(site->position, LabObjectivePosition(*quest)) < 1.) ||
                 quest->trigger == "talk:" + site->id || quest->trigger == "inspect:" + site->id ||
                 quest->trigger == "choice:" + site->id);
     }
@@ -350,6 +355,10 @@ class Prototype
         {
             return;
         }
+        if (InteractLab())
+        {
+            return;
+        }
         if (InteractArena())
         {
             return;
@@ -377,7 +386,7 @@ class Prototype
         }
         if (site)
         {
-            if (storyObjective)
+            if (storyObjective && quest && !IsCityTask(*quest) && !IsLabTask(*quest))
             {
                 ClearInput();
                 if (quest->trigger == "choice:child")
@@ -430,6 +439,8 @@ class Prototype
 
     std::string StoryDialogue(const StoryLayout::Site& site) const
     {
+        if (const char* lab = LabSiteText(site.id))
+            return lab;
         if (const char* city = CitySiteText(site.id))
             return city;
         const bool forgotten = chapter.step >= chapter.Index("P008_VILLAGER");
@@ -544,6 +555,10 @@ class Prototype
             return;
         }
         if (UpdateCity(*quest))
+        {
+            return;
+        }
+        if (UpdateLab(*quest))
         {
             return;
         }
@@ -723,6 +738,7 @@ class Prototype
 #include "PrototypePopulation.inl"
 #include "PrototypeControls.inl"
 #include "PrototypeCity.inl"
+#include "PrototypeLab.inl"
 #include "PrototypeSave.inl"
 #include "PrototypeMenu.inl"
 #include "PrototypeBestiary.inl"
@@ -1211,6 +1227,11 @@ class Prototype
         }
         if (chapter.choicePending && !journal)
         {
+            if (LabChoiceOpen())
+            {
+                if (key >= '1' && key <= '4') ChooseLab(key - '0');
+                return;
+            }
             if (CityChoiceOpen())
             {
                 if (key >= '1' && key <= '4') ChooseCity(key - '0');
@@ -1482,6 +1503,7 @@ class Prototype
     void RetryGar();
     void BindGarCourt();
     void BindCityEntrance();
+    void BindResearchFacility();
     bool UpdateArena(const Chapter::Quest& quest);
     bool InteractArena();
     void EnterArena(const StoryRoom::Definition& room, bool combat);

@@ -539,7 +539,9 @@ void Prototype::StoryPerson(const StoryLayout::Site& site,
     }
 
     SpriteAnimation animation;
-    if (Distance(position, player) < 160)
+    if (site.id == "lab_survivor" && levelOne.lab.rescue == 4)
+        animation = labEscortAnimation;
+    else if (Distance(position, player) < 160)
     {
         const double dx = player.x - position.x, dy = player.y - position.y;
         animation.Update((dx - dy) * .85, (dx + dy) * .43, 0, false);
@@ -547,7 +549,8 @@ void Prototype::StoryPerson(const StoryLayout::Site& site,
     }
 
     const bool childPortrait = site.kind == StoryLayout::Kind::Child;
-    const auto appearance = models.npcDirect && site.id.compare(0, 4, "gar_") != 0
+    const auto appearance = models.npcDirect && site.id.compare(0, 4, "gar_") != 0 &&
+                                site.id.compare(0, 4, "lab_") != 0
                                 ? models.catalog.Story(index, site.appearance)
                                 : site.appearance;
     r.Ellipse(p.x, p.y + 1, childPortrait ? 10.f : 14.f, 5, Color(0, 0, 0, .35f));
@@ -558,8 +561,8 @@ void Prototype::StoryPerson(const StoryLayout::Site& site,
                            : 78 * appearance.scale,
                        animation,
                        Color(1, 1, 1),
-                       CharacterModel::Motion::Idle,
-                       time * .75f + index * .11f,
+                       animation.moving ? CharacterModel::Motion::Walk : CharacterModel::Motion::Idle,
+                       animation.moving ? animation.phase / 8.f : time * .75f + index * .11f,
                        state,
                        &appearance.partIndices))
     {

@@ -9,6 +9,13 @@ bool Prototype::CemeteryCleared() const
 
 bool Prototype::StoryVisible(const StoryLayout::Site& site) const
 {
+    if ((site.id == "lab_victim" && levelOne.lab.rescue >= 4) ||
+        (site.id == "lab_survivor" && levelOne.lab.rescue < 4) ||
+        (site.id == "lab_successor" && !levelOne.lab.successor) ||
+        (site.id == "lab_core" && storyArena != StoryEncounter::MemoryKing) ||
+        ((site.id == "lab_power_a" || site.id == "lab_power_b" || site.id == "lab_evacuation") &&
+         storyArena != StoryEncounter::MemoryKing))
+        return false;
     if ((site.id == "city_grain" && (levelOne.city.supplies & 1)) ||
         (site.id == "city_oven" && (levelOne.city.supplies & 2)) ||
         (site.id == "city_insignia" && levelOne.city.knightRelic) ||
@@ -27,11 +34,16 @@ bool Prototype::StoryVisible(const StoryLayout::Site& site) const
 
 WorldPoint Prototype::StoryPosition(const StoryLayout::Site& site) const
 {
+    if (site.id == "lab_survivor" && levelOne.lab.rescue == 4)
+        return levelOne.lab.escort;
     return site.id == "seal" ? CemeteryRoom::Seal() : site.position;
 }
 
 WorldPoint Prototype::StoryObjectivePosition(const Chapter::Quest& quest) const
 {
+    if (LabNeedsEntrance(quest) || (storyArena == StoryEncounter::MemoryKing &&
+        (quest.id == "C404" || quest.id == "C405")))
+        return LabObjectivePosition(quest);
     if (const auto* inside = StoryRoom::At(player))
     {
         if (quest.id != inside->quest || !storyArena)
@@ -50,6 +62,8 @@ WorldPoint Prototype::StoryObjectivePosition(const Chapter::Quest& quest) const
     }
     if (IsCityTask(quest))
         return CityObjectivePosition(quest);
+    if (IsLabTask(quest))
+        return LabObjectivePosition(quest);
     if (quest.id == "C205")
     {
         if (garEngaged)
@@ -120,6 +134,9 @@ WorldPoint Prototype::StoryObjectivePosition(const Chapter::Quest& quest) const
 
 std::string Prototype::StoryObjectiveText(const Chapter::Quest& quest) const
 {
+    if (LabNeedsEntrance(quest) || (storyArena == StoryEncounter::MemoryKing &&
+        (quest.id == "C404" || quest.id == "C405")))
+        return LabObjectiveText(quest);
     if (const auto* inside = StoryRoom::At(player))
     {
         if (quest.id != inside->quest || !storyArena)
@@ -136,6 +153,8 @@ std::string Prototype::StoryObjectiveText(const Chapter::Quest& quest) const
     }
     if (IsCityTask(quest))
         return CityObjectiveText(quest);
+    if (IsLabTask(quest))
+        return LabObjectiveText(quest);
     if (quest.id == "C205")
         return garEngaged ? "가르 체력을 10%까지 낮추기" : "결투장 입구에서 F로 진입하기";
     if (quest.id == "C207")
@@ -760,6 +779,8 @@ void Prototype::RetryArena()
     if (!room || levelOne.ArenaDefeated(storyArena))
         return;
     const int encounter = storyArena;
+    if (encounter == StoryEncounter::MemoryKing)
+        ResetPowerAttempt();
     levelOne.enemies.erase(std::remove_if(levelOne.enemies.begin(),
                                           levelOne.enemies.end(),
                                           [encounter](const LevelOne::Enemy& enemy)
@@ -1042,6 +1063,8 @@ void Prototype::RetryCemetery()
 void Prototype::ResetStoryEvent()
 {
     cityEchoAnchor = -1;
+    labDefenseTime = 0;
+    labEscortAnimation = {};
     storyScene = StoryScene::None;
     storySceneTime = 0;
     cemeteryBossPosition = CemeteryRoom::Boss();
@@ -1176,6 +1199,10 @@ void Prototype::UpdateStoryScene(float dt)
                            : storyScene == StoryScene::GarEscort      ? 4.5f
                            : storyScene == StoryScene::CityArrival    ? 9.f
                            : storyScene == StoryScene::CityConfession ? 10.f
+                           : storyScene == StoryScene::LabReturnStudy ? 7.f
+                           : storyScene == StoryScene::LabDeath       ? 7.f
+                           : storyScene == StoryScene::LabReturn      ? 10.f
+                           : storyScene == StoryScene::LabDeparture   ? 7.f
                                                                       : 6.f;
     WorldPoint focus = cemeteryBossPosition;
     if (storyScene == StoryScene::RoomVictory && storySceneTime >= 2.8f)
@@ -1203,6 +1230,12 @@ void Prototype::UpdateStoryScene(float dt)
     {
         focus = storySceneTime < 6.5f ? StoryLayout::CityRaen : StoryLayout::CityFacility;
     }
+    else if (storyScene == StoryScene::LabReturnStudy || storyScene == StoryScene::LabReturn)
+        focus = StoryLayout::LabReturnDevice;
+    else if (storyScene == StoryScene::LabDeath)
+        focus = storySceneTime < 2.5f ? StoryLayout::LabCore : player;
+    else if (storyScene == StoryScene::LabDeparture)
+        focus = storySceneTime < 4.f ? StoryLayout::LabSuccessor : StoryLayout::LabEntry;
     else if (storyScene == StoryScene::ArenaEntrance || storyScene == StoryScene::ArenaVictory)
     {
         focus = arenaFocus;
@@ -1320,6 +1353,33 @@ void Prototype::FinishStoryScene()
         Say("3장 완료 · 죽은 자의 도시", "라엔: 나는 그 사람의 기억을 이어받았지만, 지금의 나는 나야. 시설 안에서 동생을 구할 방법을 찾자.");
         dialoguePending = true;
         autoSaveTime = 30;
+    }
+    else if (finished == StoryScene::LabReturnStudy && quest && quest->id == "C402_RETURN")
+        LabAdvance("귀환 조건 확인", "짧게 남은 자아, 복구 가능한 원래 몸, 작동하는 장치가 모두 필요하다. 오래전 죽은 사람을 되살리는 힘이 아니다.");
+    else if (finished == StoryScene::LabDeath && quest && quest->id == "C406" && levelOne.lab.officialDeath)
+    {
+        player = {StoryLayout::LabReturnDevice.x - 35, StoryLayout::LabReturnDevice.y + 40};
+        spirit = {player.x + 35, player.y};
+        camera = StoryLayout::LabReturnDevice;
+        StartStoryScene(StoryScene::LabReturn);
+        return;
+    }
+    else if (finished == StoryScene::LabReturn && quest && quest->id == "C406" &&
+             levelOne.lab.officialDeath && !levelOne.lab.returned)
+    {
+        levelOne.lab.returned = levelOne.lab.raenCost = levelOne.lab.successor = 1;
+        levelOne.health = levelOne.MaximumHealth();
+        levelOne.invulnerability = .6f;
+        for (auto& member : levelOne.collection) member.health = 100;
+        levelOne.gold += 60;
+        ++levelOne.tickets[2];
+        ++levelOne.stones;
+        LabAdvance("불씨의 귀환", "원래 몸으로 돌아왔다. 라엔은 현재 핵 일부를 내어주었고 옛 기억과 힘의 일부를 잃었다. 함께한 여행의 기억은 남아 있다.");
+    }
+    else if (finished == StoryScene::LabDeparture && quest && quest->id == "C407" && levelOne.lab.aftermath == 7)
+    {
+        player = spirit = camera = StoryLayout::CityFacility;
+        LabAdvance("4장 완료 · 계승자", "성흔회 전령의 편지가 도착했다. 칠흔 도면을 해독하고 동생을 구출하는 작전을 준비할 때다.");
     }
     else if (finished == StoryScene::ArenaEntrance || finished == StoryScene::ShrineEntrance)
     {
@@ -1441,6 +1501,35 @@ void Prototype::DrawStorySceneOverlay()
                   : storySceneTime < 6.5f ? "라엔: 여기서 죽은 사람의 기억을 내가 가지고 있어. 나는 그 기억에서 태어났지만, 그와 같은 사람은 아니야."
                                          : "기억의 핵이 시설의 문을 열었다. 마자크가 빼앗은 것의 정체를 이제 확인해야 한다.";
     }
+    else if (storyScene == StoryScene::LabReturnStudy)
+    {
+        title = "귀환 장치 · 복구 시험";
+        caption = storySceneTime < 2.4f ? "장치 안의 작은 잔광이 비어 있는 복구 틀과 반응한다."
+                  : storySceneTime < 4.8f ? "라엔: 자아가 아직 남아 있어야 해. 원래 몸과 장치가 준비된 경우에만 연결할 수 있어."
+                                         : "오래전에 사라진 생명을 되살리는 기술은 아니다.";
+    }
+    else if (storyScene == StoryScene::LabDeath)
+    {
+        title = "동력실의 마지막 불씨";
+        caption = storySceneTime < 2.2f ? "대피로가 열리고 마지막 피해자가 안전하게 빠져나간다. 동력 핵이 파괴된다."
+                  : storySceneTime < 4.7f ? "동력이 무너지자 왕의 마지막 반격이 주인공을 덮친다. 왕 역시 무너진다."
+                                         : "라엔: 아직 몸은 남아 있어. 불씨가 꺼지기 전에 귀환 장치로 옮겨야 해.";
+        const float blackout = (std::max)(0.f, (std::min)(.94f, (storySceneTime - 3.8f) * .8f));
+        r.Rect(0, bar, float(width), height - bar - bottom, Color(.01f, .01f, .025f, blackout));
+    }
+    else if (storyScene == StoryScene::LabReturn)
+    {
+        title = "불씨의 귀환";
+        caption = storySceneTime < 3.2f ? "라엔이 남은 자아와 복구 가능한 몸을 귀환 장치에 연결한다."
+                  : storySceneTime < 6.8f ? "함께한 주령들이 힘을 보탠다. 라엔의 현재 핵 일부가 불씨를 원래 몸으로 이어 준다."
+                                         : "의식이 끝나자 주인공이 다시 숨을 쉰다. 별도로 남은 삶의 흔적은 다른 인공 육체에 정착한다.";
+    }
+    else if (storyScene == StoryScene::LabDeparture)
+    {
+        title = "4장 완료 · 계승자";
+        caption = storySceneTime < 3.5f ? "새 전승자는 주인공을 닮은 작은 습관을 보이지만, 다른 삶을 시작한다."
+                                         : "라엔은 옛 노래를 잊었다. 전령의 편지가 도착한다. 이제 구조 작전을 준비할 때다.";
+    }
     else
     {
         title = "자연적으로 생긴 흔적이 아니다";
@@ -1462,7 +1551,9 @@ void Prototype::BindStoryArenas()
                                      Color(.36f, .36f, .57f),
                                      Color(.55f, .36f, .65f),
                                      Color(.68f, .52f, .25f),
-                                     Color(.36f, .67f, .76f)};
+                                     Color(.36f, .67f, .76f),
+                                     Color(.48f, .56f, .48f),
+                                     Color(.69f, .38f, .55f)};
     const auto* current = chapter.Current();
     const auto* occupied = StoryRoom::At(player);
     for (const auto& room : StoryRoom::Rooms())
@@ -1639,6 +1730,14 @@ void Prototype::BindStoryArenas()
                             {
                                 for (int i = 0; i < 4; ++i)
                                     r.Ellipse(top.x, top.y + i * 8, 3, 5, Color(.65f, .60f, .48f));
+                            }
+                            else if (slot == 8 || slot == 9)
+                            {
+                                r.Line(top, bottom, 5, Color(.23f, .20f, .22f));
+                                for (int coil = 0; coil < 3; ++coil)
+                                    r.Ellipse(top.x, top.y + coil * 10.f, 7, 3,
+                                              slot == 9 ? Color(.81f, .36f, .53f) : Color(.44f, .78f, .67f));
+                                r.Line({top.x - 8, top.y}, {bottom.x + 8, bottom.y}, 2, accent);
                             }
                             else if (slot == 7)
                             {
@@ -1825,6 +1924,85 @@ void Prototype::BindGarCourt()
                                     &parts))
                     populationWalkSheets[Population::Hunter].Draw(
                         r, feet, i == 0 ? 94.f : 78.f, walk, Color(1, 1, 1), width, height);
+            };
+        }
+    }
+}
+
+void Prototype::BindResearchFacility()
+{
+    if (chapter.step < chapter.Index("C400")) return;
+    const auto center = Screen(6720, -730);
+    if (center.x < -1100 || center.x > width + 1100 || center.y < -650 || center.y > height + 650)
+        return;
+    scene.Ensure("research-facility", "world");
+    auto& floor = scene.Ensure("research-facility/floor", "research-facility");
+    floor.layer = ActorLayer::Terrain;
+    floor.depthOffset = 1.e13;
+    floor.draw = [this](const Actor&)
+    {
+        const double x = 6040, y = -1130;
+        const auto origin = Screen(x, y);
+        if (r.BeginCachedMesh("research-facility-floor-v1", origin))
+        {
+            Ground(x, y, 1360, 800, Color(.09f, .12f, .14f));
+            for (int row = 0; row < 12; ++row)
+                for (int col = 0; col < 21; ++col)
+                {
+                    const float shade = float((col * 5 + row * 3) % 7) * .010f;
+                    Ground(x + 12 + col * 64, y + 15 + row * 64, 62, 62,
+                           Color(.17f + shade, .22f + shade, .24f + shade));
+                }
+            for (int col = 0; col < 20; ++col)
+            {
+                const double px = x + 30 + col * 64;
+                r.Line(Screen(px, y + 8, 1), Screen(px + 35, y + 8, 1), 4, Color(.53f, .46f, .22f));
+                r.Line(Screen(px, y + 790, 1), Screen(px + 35, y + 790, 1), 4, Color(.53f, .46f, .22f));
+            }
+            r.EndCachedMesh();
+        }
+        r.DrawCachedMesh("research-facility-floor-v1", origin);
+    };
+    if (storyScene == StoryScene::LabReturnStudy || storyScene == StoryScene::LabReturn)
+    {
+        auto& effect = scene.Ensure("research-facility/return-light", "research-facility");
+        effect.layer = ActorLayer::Atmosphere;
+        effect.draw = [this](const Actor&)
+        {
+            const auto at = StoryLayout::LabReturnDevice;
+            const float glow = (std::min)(1.f, storySceneTime / 1.4f);
+            for (int i = 0; i < 24; ++i)
+            {
+                const double angle = i * 2.39996 + storySceneTime * .8;
+                const double radius = 28 + i % 4 * 9;
+                const Point p = Screen(at.x + std::cos(angle) * radius, at.y + std::sin(angle) * radius,
+                                       18 + std::fmod(storySceneTime * 20 + i * 9, 100.f));
+                r.EnergyParticle(p, 14, 7, float(angle), Color(.56f, 1.f, .86f, glow * .58f), storySceneTime + i, true);
+            }
+        };
+    }
+    if (storyScene == StoryScene::LabReturn)
+    {
+        const size_t count = (std::min)(size_t(4), (std::max)(size_t(1), levelOne.collection.size()));
+        for (size_t i = 0; i < count; ++i)
+        {
+            const double angle = i * 6.2831853 / count + .55;
+            const WorldPoint at = {StoryLayout::LabReturnDevice.x + std::cos(angle) * 76,
+                                   StoryLayout::LabReturnDevice.y + std::sin(angle) * 76};
+            const int species = levelOne.collection.empty() ? SpiritCatalog::Forgotten : levelOne.collection[i].species;
+            auto& actor = scene.Ensure<ModelActor>("research-facility/support/" + std::to_string(i), "research-facility");
+            actor.SetWorldPosition({at.x, at.y, 0});
+            actor.layer = ActorLayer::Character;
+            actor.footprint = {0, 0, 0, 0, true};
+            actor.draw = [this, species](const Actor& node)
+            {
+                const auto p = node.WorldPosition();
+                const auto feet = Screen(p.x, p.y);
+                SpriteAnimation idle;
+                if (!DrawSpiritModel(species, feet, SpiritCatalog::Get(species).size, idle,
+                    Color(.76f, .94f, 1.f), time, -1, &static_cast<const ModelActor&>(node).modelState))
+                    spiritSheets[species].Draw(r, feet, SpiritCatalog::Get(species).size, idle,
+                                               Color(.76f, .94f, 1.f), width, height);
             };
         }
     }
