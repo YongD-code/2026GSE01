@@ -1824,8 +1824,8 @@ void Prototype::BindCityEntrance()
 {
     if (chapter.step < chapter.Index("C208"))
         return;
-    const auto plaza = Screen(StoryLayout::CitySquare.x, StoryLayout::CitySquare.y);
-    if (plaza.x < -350 || plaza.x > width + 350 || plaza.y < -300 || plaza.y > height + 300)
+    const auto plaza = Screen(2335, -842);
+    if (plaza.x < -680 || plaza.x > width + 680 || plaza.y < -420 || plaza.y > height + 420)
         return;
     scene.Ensure("city-preview", "world");
     auto& floor = scene.Ensure("city-preview/floor", "city-preview");
@@ -1833,18 +1833,18 @@ void Prototype::BindCityEntrance()
     floor.depthOffset = 1.e13;
     floor.draw = [this](const Actor&)
     {
-        const double x = StoryLayout::CitySquare.x - 170, y = StoryLayout::CitySquare.y - 70;
+        const double x = 2000, y = -1235;
         const Point origin = Screen(x, y);
-        const std::string key = "city-gateway-floor-v1";
+        const std::string key = "dead-city-floor-v2";
         if (r.BeginCachedMesh(key, origin))
         {
-            Ground(x, y, 340, 250, Color(.13f, .17f, .18f));
-            for (int row = 0; row < 6; ++row)
-                for (int col = 0; col < 8; ++col)
+            Ground(x, y, 670, 785, Color(.13f, .17f, .18f));
+            for (int row = 0; row < 19; ++row)
+                for (int col = 0; col < 16; ++col)
                 {
                     const float tone = float((col * 7 + row * 3) % 5) * .012f;
-                    Ground(x + 10 + col * 40,
-                           y + 5 + row * 40,
+                    Ground(x + 12 + col * 40,
+                           y + 12 + row * 40,
                            38,
                            38,
                            Color(.25f + tone, .30f + tone, .31f + tone));
@@ -1853,6 +1853,35 @@ void Prototype::BindCityEntrance()
         }
         r.DrawCachedMesh(key, origin);
     };
+    if (chapter.step >= chapter.Index("C300") && CharacterInView(StoryLayout::CityBaker, 100))
+    {
+        auto& bakery = scene.Ensure("city-preview/bakery", "city-preview");
+        bakery.SetWorldPosition({2168, -674, 0});
+        bakery.layer = ActorLayer::World;
+        bakery.footprint = {0, 0, 42, 26, true};
+        bakery.draw = [this](const Actor& node)
+        {
+            const auto at = node.WorldPosition();
+            const auto origin = Screen(at.x, at.y);
+            if (r.BeginCachedMesh("dead-city-bakery-v1", origin))
+            {
+                Box(at.x, at.y, 42, 26, 35, Color(.45f, .34f, .26f), Color(.31f, .24f, .19f), Color(.22f, .17f, .16f));
+                Box(at.x + 5, at.y + 4, 32, 18, 43, Color(.52f, .39f, .30f), Color(.37f, .29f, .23f), Color(.24f, .19f, .18f));
+                Box(at.x + 7, at.y + 6, 9, 9, 61, Color(.35f, .28f, .24f), Color(.24f, .21f, .19f), Color(.18f, .15f, .12f));
+                const auto hearth = Screen(at.x + 35, at.y + 20, 16);
+                r.Ellipse(hearth.x, hearth.y, 9, 10, Color(.12f, .07f, .055f));
+                r.Ellipse(hearth.x, hearth.y + 3, 6, 4, Color(.88f, .42f, .16f));
+                Box(at.x + 44, at.y + 3, 30, 19, 22, Color(.54f, .36f, .20f), Color(.34f, .22f, .12f), Color(.23f, .15f, .09f));
+                for (int i = 0; i < 3; ++i)
+                {
+                    const auto loaf = Screen(at.x + 48 + i * 9., at.y + 11, 25);
+                    r.Ellipse(loaf.x, loaf.y, 5, 3, Color(.86f, .58f, .28f));
+                }
+                r.EndCachedMesh();
+            }
+            r.DrawCachedMesh("dead-city-bakery-v1", origin);
+        };
+    }
     if (storyScene == StoryScene::CityArrival && storySceneTime > 1.5f && storySceneTime < 6.f)
     {
         auto& sound = scene.Ensure("city-preview/bell-echo", "city-preview");

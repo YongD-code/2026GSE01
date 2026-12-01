@@ -153,7 +153,11 @@ void Prototype::StoryProp(const StoryLayout::Site& site, WorldPoint at)
         (site.id == "shrine_ledger" && chapter.step > chapter.Index("C203_LEDGER")) ||
         ((site.id == "gar_index" || site.id == "gar_external") && (levelOne.garRecords & 1)) ||
         (site.id == "gar_ledger" && (levelOne.garRecords & 2)) ||
-        (site.id == "gar_copy" && (levelOne.garRecords & 4));
+        (site.id == "gar_copy" && (levelOne.garRecords & 4)) ||
+        (site.id == "city_anchor_a" && (levelOne.city.anchors & 1)) ||
+        (site.id == "city_anchor_b" && (levelOne.city.anchors & 2)) ||
+        (site.id == "city_anchor_c" && (levelOne.city.anchors & 4)) ||
+        (site.id == "city_facility" && chapter.step > chapter.Index("C307"));
     const std::string key = cachePrefix + site.id +
                             (StoryCharacterModel(site.id) ? ":workstation" : "") +
                             (collected ? ":collected" : ":present");
@@ -294,6 +298,81 @@ void Prototype::StoryProp(const StoryLayout::Site& site, WorldPoint at)
             lantern(29, -25);
             if (site.id == "gar_copy")
                 box(-27, -8, 20, 16, 8, timber);
+        }
+        else if (site.id == "city_grain")
+        {
+            box(-26, -17, 52, 34, 5, timber);
+            for (int i = -1; i <= 1; ++i)
+            {
+                const auto base = p(i * 14, 0, 15 + (i == 0 ? 8 : 0));
+                r.Ellipse(base.x, base.y, 13, 15, Color(.72f, .58f, .35f));
+                r.Ellipse(base.x, base.y - 12, 6, 3, paper);
+            }
+        }
+        else if (site.id == "city_oven" || site.id == "city_insignia")
+        {
+            box(-22, -16, 44, 32, 14, timber);
+            if (site.id == "city_oven")
+            {
+                line(-14, 0, 17, 14, 0, 17, 7, metal);
+                line(-14, 0, 17, -14, 8, 25, 5, edge);
+                line(14, 0, 17, 14, 8, 25, 5, edge);
+            }
+            else
+            {
+                r.Quad(p(-10, -8, 17), p(10, -8, 17), p(10, 8, 17), p(-10, 8, 17), Color(.8f, .69f, .30f));
+                line(-6, 0, 19, 6, 0, 19, 2, edge);
+                line(0, -5, 19, 0, 5, 19, 2, edge);
+            }
+        }
+        else if (site.id == "city_portrait")
+        {
+            box(-16, -12, 32, 24, 5, stone);
+            line(-20, 0, 6, -14, 0, 64, 5, timber);
+            line(20, 0, 6, 14, 0, 64, 5, timber);
+            r.Quad(p(-24, 0, 70), p(24, 0, 70), p(24, 0, 24), p(-24, 0, 24), edge);
+            r.Quad(p(-19, -1, 65), p(19, -1, 65), p(19, -1, 29), p(-19, -1, 29), paper);
+            const auto head = p(0, -2, 53);
+            r.Ellipse(head.x, head.y, 7, 9, Color(.50f, .48f, .60f));
+            r.Triangle(p(-15, -2, 30), p(0, -2, 49), p(15, -2, 30), ink);
+        }
+        else if (site.id == "city_mark")
+        {
+            box(-24, -10, 48, 20, 50, stone);
+            line(-12, -12, 31, 7, -12, 40, 3, Color(.92f, .82f, .50f));
+            line(-8, -12, 25, 15, -12, 30, 3, Color(.92f, .82f, .50f));
+        }
+        else if (site.id.compare(0, 12, "city_anchor_") == 0)
+        {
+            box(-22, -18, 44, 36, 8, stone);
+            for (int side = -1; side <= 1; side += 2)
+                box(side * 15 - 4, -7, 8, 14, collected ? 22 : 69, timber);
+            r.Quad(p(-13, -9, 16), p(13, -9, 16), p(13, -9, collected ? 22 : 64),
+                   p(-13, -9, collected ? 22 : 64), collected ? metal : Color(.29f, .66f, .75f));
+            if (!collected) line(-10, -10, 61, 10, -10, 19, 2, Color(.70f, .9f, .96f));
+        }
+        else if (site.id == "city_facility")
+        {
+            for (int side = -1; side <= 1; side += 2)
+            {
+                box(side * 57 - 12, -15, 24, 30, 94, stone);
+                lantern(side * 82, 5);
+            }
+            line(-70, 0, 96, 70, 0, 96, 10, metal);
+            for (int i = -4; i <= 4; ++i)
+                if (!collected) line(i * 12., -2, 5, i * 12., -2, 86, 4, metal);
+            const auto core = p(0, 0, 76);
+            r.Ellipse(core.x, core.y, 7, 7, collected ? Color(.48f, 1.f, .75f) : red);
+        }
+        else if (site.id == "city_arrivals" || site.id == "city_room" ||
+                 site.id == "city_disaster" || site.id == "city_manifest")
+        {
+            box(-26, -17, 52, 34, 24, timber);
+            box(-20, -12, 40, 24, 3, paper);
+            r.Quad(p(-18, -10, 26), p(18, -10, 26), p(18, 10, 26), p(-18, 10, 26), paper);
+            for (int row = 0; row < 4; ++row)
+                line(-13, -7 + row * 4., 27, 11, -7 + row * 4., 27, 1.2f, ink);
+            lantern(32, -10);
         }
         else if (site.id == "city_gate")
         {
@@ -612,4 +691,6 @@ void Prototype::StoryProp(const StoryLayout::Site& site, WorldPoint at)
         r.EndCachedMesh();
     }
     r.DrawCachedMesh(key, origin);
+    if (site.id == "city_portrait" && storyNpcSheets[5].Ready())
+        storyNpcSheets[5].DrawPortrait(r, Screen(at.x, at.y, 48), 29, 34, Color(.85f, .83f, .74f));
 }
