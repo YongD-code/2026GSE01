@@ -1037,7 +1037,15 @@ void Prototype::DrawEnemy(const EnemyVisual& enemy, CharacterModel::State* state
     const auto& encounter = StoryEncounter::Get(enemy.boss);
     const float size = enemy.boss ? encounter.size : SpiritCatalog::Get(enemy.type).size;
     r.Ellipse(p.x, p.y, 20, 7, Color(0, 0, 0, .3f));
-    if (encounter.humanAttack >= 0)
+    if (enemy.boss == StoryEncounter::MirrorFaces && enemy.mirrorSecondPhase &&
+        DrawKeyedModel(raenModel, p, size, enemy.animation, Color(.76f, .90f, 1.f),
+            enemy.castPose > 0 ? CharacterModel::Motion::Cast : enemy.animation.moving ? CharacterModel::Motion::Walk : CharacterModel::Motion::Idle,
+            enemy.castPose > 0 ? enemy.castPose : enemy.animation.moving ? enemy.animation.phase / 8.f : time * .75f,
+            state))
+    {
+        // A projected imitation; the real Raen remains outside this encounter.
+    }
+    else if (encounter.humanAttack >= 0)
     {
         const bool archer = enemy.boss == StoryEncounter::OrderArcher;
         const bool sealer = enemy.boss == StoryEncounter::OrderSealer;
@@ -1143,7 +1151,7 @@ void Prototype::DrawCombatWarnings()
         {
             continue;
         }
-        const int attackType = StoryEncounter::AttackType(enemy.boss, enemy.type);
+        const int attackType = LevelOne::EnemyAttackType(enemy);
         if (enemy.phase == LevelOne::OrderSealWindupPhase && enemy.alerted && enemy.health > 0)
         {
             const WorldPoint at = enemy.ritualTarget;

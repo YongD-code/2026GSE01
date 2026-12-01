@@ -718,6 +718,13 @@ class LevelOne
         {
             return;
         }
+        if (enemy.boss == StoryEncounter::MirrorFaces)
+        {
+            if (enemy.mirrorSecondPhase && enemy.phase == 4)
+                return;
+            if (!enemy.mirrorSecondPhase)
+                damage = (std::min)(damage, (std::max)(0.f, enemy.health - enemy.maximum * .5f));
+        }
         if (feedback && damage > 0 && enemy.flash <= .05f)
         {
             const double dx = enemy.position.x - source.x, dy = enemy.position.y - source.y;
@@ -1777,7 +1784,24 @@ class LevelOne
             AttackGar(enemy, player, dt, blocked, companion, equipped);
             return;
         }
-        const int attackType = StoryEncounter::AttackType(enemy.boss, enemy.type);
+        if (enemy.boss == StoryEncounter::MirrorFaces)
+        {
+            if (!enemy.mirrorSecondPhase && enemy.health <= enemy.maximum * .5f)
+            {
+                enemy.mirrorSecondPhase = true;
+                enemy.phase = 4;
+                enemy.phaseTime = .95f;
+                notice = "천 개의 얼굴 · 라엔의 모습을 흉내 내기 시작했다. 실제 라엔이 아니다.";
+            }
+            if (enemy.phase == 4)
+            {
+                enemy.phaseTime -= dt;
+                if (enemy.phaseTime <= 0)
+                    enemy.phase = 0;
+                return;
+            }
+        }
+        const int attackType = EnemyAttackType(enemy);
         enemy.stagger = (std::max)(0.f, enemy.stagger - dt);
         enemy.staggerGuard = (std::max)(0.f, enemy.staggerGuard - dt);
         const bool orderSealer = enemy.boss == StoryEncounter::OrderSealer;
@@ -2368,7 +2392,7 @@ class LevelOne
             {
                 const WorldPoint direction =
                     (enemy.phase == OrderSealWindupPhase ||
-                     StoryEncounter::AttackType(enemy.boss, enemy.type) == 3)
+                     EnemyAttackType(enemy) == 3)
                         ? WorldPoint{enemy.ritualTarget.x - enemy.position.x,
                                      enemy.ritualTarget.y - enemy.position.y}
                         : enemy.aim;

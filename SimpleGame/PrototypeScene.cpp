@@ -662,6 +662,12 @@ void Prototype::SynchronizeScene()
         EnemyVisual visual;
         visual.position = enemy.position;
         visual.type = enemy.type;
+        if (enemy.boss == StoryEncounter::MirrorFaces)
+        {
+            visual.type = enemy.mirrorSecondPhase ? SpiritCatalog::Forgotten :
+                          enemy.ritualCount % 2 ? SpiritCatalog::Skeleton : SpiritCatalog::Forgotten;
+            visual.mirrorSecondPhase = enemy.mirrorSecondPhase;
+        }
         visual.health = enemy.health;
         visual.maximum = enemy.maximum;
         visual.flash = enemy.flash;
@@ -826,6 +832,8 @@ void Prototype::SynchronizeScene()
                 else if (enemy.phase == 3)
                     name += " · 반격 기회";
             }
+            else if (enemy.boss == StoryEncounter::MirrorFaces)
+                name += enemy.mirrorSecondPhase ? " · 라엔의 환영" : " · 주민의 환영";
             else if (enemy.phase == LevelOne::OrderSealWindupPhase)
             {
                 name += " · 주령 봉쇄 준비";

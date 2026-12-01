@@ -1640,6 +1640,16 @@ void Prototype::BindStoryArenas()
                                 for (int i = 0; i < 4; ++i)
                                     r.Ellipse(top.x, top.y + i * 8, 3, 5, Color(.65f, .60f, .48f));
                             }
+                            else if (slot == 7)
+                            {
+                                r.Quad({top.x - 13, top.y - 8}, {top.x + 13, top.y - 8},
+                                       {bottom.x + 13, bottom.y + 8}, {bottom.x - 13, bottom.y + 8}, dark);
+                                r.Quad({top.x - 10, top.y - 5}, {top.x + 10, top.y - 5},
+                                       {bottom.x + 10, bottom.y + 5}, {bottom.x - 10, bottom.y + 5},
+                                       Color(.43f, .69f, .78f));
+                                r.Line({top.x - 6, top.y + 1}, {bottom.x + 6, bottom.y - 9}, 2,
+                                       Color(.84f, .96f, 1.f));
+                            }
                             else if (slot == 5)
                             {
                                 r.Line(top, bottom, 2, dark);
