@@ -45,6 +45,7 @@
     <ClInclude Include="SaveGame.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="PrototypeSave.inl"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="PrototypeSignatureSkills.inl"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="PrototypeCity.inl"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="Chapter.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="Bestiary.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="PrototypeBestiary.inl"><Filter>헤더 파일</Filter></ClInclude>

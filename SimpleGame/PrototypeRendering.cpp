@@ -421,6 +421,8 @@ bool Prototype::CharacterInView(WorldPoint position, float bodyHeight) const
 
 bool Prototype::StoryPersonVisible(const StoryLayout::Site& site, WorldPoint position) const
 {
+    if (site.kind == StoryLayout::Kind::Spirit)
+        return StoryVisible(site) && CharacterInView(position, StoryLayout::PersonHeight(site));
     return site.kind != StoryLayout::Kind::Evidence && StoryLayout::Visible(site, chapter) &&
            site.spriteIndex >= 0 && site.spriteIndex < StoryLayout::NpcCount &&
            ((site.id == "smith" && smithModel.Ready()) ||

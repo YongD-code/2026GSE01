@@ -477,6 +477,17 @@ bool Prototype::GameUIClick(int x, int y)
     }
     if ((!chapter.choicePending && !levelOne.Dead()) || width < 480 || height < 360)
         return false;
+    if (CityChoiceOpen())
+    {
+        const auto labels = CityChoiceLabels();
+        for (int i = 0; i < 4; ++i)
+            if (labels[i][0] && ShrineChoiceButton(i).Contains(x, y))
+            {
+                ChooseCity(i + 1);
+                break;
+            }
+        return true;
+    }
     if (GarChoiceOpen())
     {
         for (int i = 0; i < 4; ++i)
@@ -513,6 +524,8 @@ bool Prototype::GameUIClick(int x, int y)
         ClearInput();
         if (choice)
             ChooseChildDialogue(i == 0);
+        else if (CityBattle() && i == 0)
+            RetryCity();
         else if (storyArena && i == 0)
             RetryArena();
         else if (ShrineBattle() && i == 0)
@@ -521,7 +534,7 @@ bool Prototype::GameUIClick(int x, int y)
             RetryGar();
         else if (cemeteryEngaged && i == 0)
             RetryCemetery();
-        else if (i == 0 || cemeteryEngaged || garEngaged || storyArena || ShrineBattle())
+        else if (i == 0 || cemeteryEngaged || garEngaged || storyArena || ShrineBattle() || CityBattle())
             ProgressKey(true);
         else
             Key('r', true);

@@ -15,7 +15,7 @@
 class SaveGame
 {
   public:
-    static constexpr int CurrentVersion = 16;
+    static constexpr int CurrentVersion = 17;
 
     struct State
     {
@@ -245,6 +245,11 @@ class SaveGame
         if (version >= 15)
         {
             a.Fields(l.advancedCaptureFailures[0], l.advancedCaptureFailures[1]);
+        }
+        if (version >= 17)
+        {
+            a.Fields(l.city.welcome, l.city.supplies, l.city.meal, l.city.evidence,
+                     l.city.knightRelic, l.city.knightChoice, l.city.archive, l.city.anchors);
         }
         std::string rng;
         if (!a.reading)
@@ -689,6 +694,35 @@ class SaveGame
         }
         const auto& l = s.level;
         const auto& c = s.chapter;
+        if (s.formatVersion >= 17)
+        {
+            const auto& city = l.city;
+            const int welcome = authored.Index("C300"), meal = authored.Index("C301"), evidence = authored.Index("C302"),
+                      knight = authored.Index("C303"), archive = authored.Index("C304"), anchors = authored.Index("C305"),
+                      mirror = authored.Index("C306");
+            const auto bounded = [&](int value, int stage, int maximum)
+            {
+                return Number(value, 0, maximum) && (c.step >= stage || value == 0) &&
+                       (c.step <= stage || value == maximum);
+            };
+            const auto mask = [&](int value, int stage, int maximum)
+            {
+                return bounded(value, stage, maximum) && (value == 0 || value == 1 || value == 3 || value == 7);
+            };
+            const bool knightDown = l.resolvedBosses.count(StoryEncounter::CityKnight) != 0;
+            const bool mirrorDown = l.resolvedBosses.count(StoryEncounter::MirrorFaces) != 0;
+            if (!bounded(city.welcome, welcome, 2) || !mask(city.supplies, meal, 3) ||
+                !Number(city.meal, 0, 2) || (c.step <= meal && city.meal != 0) || (c.step > meal && city.meal == 0) ||
+                !mask(city.evidence, evidence, 7) || !bounded(city.knightRelic, knight, 1) ||
+                !Number(city.knightChoice, 0, 2) || (c.step <= knight && city.knightChoice != 0) ||
+                (c.step > knight && (!city.knightChoice || !knightDown)) || (c.step <= knight && knightDown) ||
+                !mask(city.archive, archive, 7) || !mask(city.anchors, anchors, 7) ||
+                (c.step <= mirror && mirrorDown) || (c.step > mirror && !mirrorDown) ||
+                l.resolvedBosses.count(StoryEncounter::CityEcho) ||
+                (c.choicePending && ((c.step == meal && city.supplies != 3) ||
+                   (c.step == knight && !city.knightRelic) || (c.step == anchors && city.anchors == 7))))
+                return false;
+        }
         if (s.formatVersion >= 15 &&
             (!Number(l.advancedCaptureFailures[0], 0, 4) ||
              !Number(l.advancedCaptureFailures[1], 0, 4)))
@@ -752,7 +786,8 @@ class SaveGame
             (c.step == garRecords && l.garRecords != 0 && l.garRecords != 1 && l.garRecords != 3) ||
             (c.step > garRecords && l.garRecords != 7) ||
             (c.choicePending && c.step != authored.Index("P001_WITNESS") &&
-             c.step != shrineChoice && c.step != garChoice))
+             c.step != shrineChoice && c.step != garChoice && c.step != authored.Index("C301") &&
+             c.step != authored.Index("C303") && c.step != authored.Index("C305")))
         {
             return false;
         }
@@ -825,6 +860,8 @@ class SaveGame
                     return false;
                 }
                 if ((!e.weakened && l.resolvedBosses.count(e.boss)) ||
+                    e.boss == StoryEncounter::CityEcho || e.boss == StoryEncounter::MirrorFaces ||
+                    (e.boss == StoryEncounter::CityKnight && !e.weakened) ||
                     (e.boss == StoryEncounter::OrderSealer && c.step < sealerFight) ||
                     e.boss == StoryEncounter::Gar ||
                     (StoryEncounter::ShrineEncounter(e.boss) && c.step < shrineFight) ||
@@ -898,6 +935,21 @@ class SaveGame
         const auto currentStory = StoryHash(chapter);
         if (candidate.story == currentStory)
         {
+            return true;
+        }
+        const int cityStart = chapter.Index("C300");
+        if (cityStart < int(chapter.quests.size()) && candidate.story == StoryHash(chapter, cityStart))
+        {
+            if (candidate.chapter.step > cityStart) return false;
+            candidate.story = currentStory;
+            if (candidate.chapter.step == cityStart)
+            {
+                candidate.chapter.rewardPending = true;
+                candidate.dialogue = false;
+                candidate.speaker.clear();
+                candidate.message.clear();
+                candidate.messageTime = 0;
+            }
             return true;
         }
 

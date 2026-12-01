@@ -480,7 +480,7 @@ void Prototype::SynchronizeScene()
         {
             continue;
         }
-        if (site.kind != StoryLayout::Kind::Evidence &&
+        if (site.kind != StoryLayout::Kind::Evidence && site.kind != StoryLayout::Kind::Spirit &&
             (site.id != "merchant" || !merchantModel.Ready()) &&
             (site.id != "sealer" || !sealerModel.Ready()))
         {
@@ -514,6 +514,27 @@ void Prototype::SynchronizeScene()
                      const auto pos = node.WorldPosition();
                      StoryProp(site, {pos.x, pos.y});
                  });
+        }
+        else if (site.kind == StoryLayout::Kind::Spirit)
+        {
+            modelBind(bodyId, "story", site.position,
+                [this, site](const Actor& node)
+                {
+                    const auto at = node.WorldPosition();
+                    const auto foot = Screen(at.x, at.y);
+                    SpriteAnimation idle;
+                    const int species = site.spiritSpecies;
+                    if (!DrawSpiritModel(species, foot, StoryLayout::PersonHeight(site), idle,
+                                         Color(.91f, .98f, .88f), time, -1,
+                                         &static_cast<const ModelActor&>(node).modelState))
+                    {
+                        if (spiritSheets[species].Ready())
+                            spiritSheets[species].Draw(r, foot, StoryLayout::PersonHeight(site), idle,
+                                                       Color(.91f, .98f, .88f), width, height);
+                        else
+                            r.Ellipse(foot.x, foot.y - 30, 17, 25, Color(.52f, .95f, .83f, .75f));
+                    }
+                });
         }
         else if (auto* model = StoryCharacterModel(site.id))
         {

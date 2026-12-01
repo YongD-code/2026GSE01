@@ -22,6 +22,17 @@ inline constexpr WorldPoint GarLedger = {2490, 230};
 inline constexpr WorldPoint GarCopy = {2620, 230};
 inline constexpr WorldPoint CityGate = {2350, -545};
 inline constexpr WorldPoint CitySquare = {2350, -680};
+inline constexpr WorldPoint CityGatekeeper = {2320, -610};
+inline constexpr WorldPoint CityBaker = {2210, -645};
+inline constexpr WorldPoint CityGrain = {2060, -620};
+inline constexpr WorldPoint CityOven = {2540, -620};
+inline constexpr std::array<WorldPoint, 3> CityEvidence = {{{2120, -840}, {2280, -840}, {2490, -840}}};
+inline constexpr WorldPoint CityKnightRelic = {2070, -965};
+inline constexpr WorldPoint CityKnight = {2250, -965};
+inline constexpr std::array<WorldPoint, 3> CityArchive = {{{2485, -980}, {2610, -980}, {2560, -1145}}};
+inline constexpr std::array<WorldPoint, 3> CityAnchors = {{{2095, -1100}, {2220, -1150}, {2485, -1185}}};
+inline constexpr WorldPoint CityRaen = {2420, -1195};
+inline constexpr WorldPoint CityFacility = {2350, -1215};
 constexpr double SaintSealInteractRange = 55;
 
 struct OrderGuard
@@ -74,7 +85,8 @@ enum class Kind
 {
     Adult,
     Child,
-    Evidence
+    Evidence,
+    Spirit
 };
 
 struct Site
@@ -85,6 +97,7 @@ struct Site
     std::string from, until;
     int spriteIndex = NpcSpriteIndex(id);
     NpcAppearance::Definition appearance = NpcAppearance::Story(spriteIndex);
+    int spiritSpecies = -1;
 };
 
 inline const std::vector<Site>& Sites()
@@ -114,7 +127,7 @@ inline const std::vector<Site>& Sites()
         {"relic", "검은 성유물", Kind::Evidence, {3290, 65}, "C108", ""},
         {"raen_chapel", "라엔", Kind::Adult, {3320, 0}, "C109_RELIC", "C200"},
         {"order_barricade", "성흔회 봉쇄선", Kind::Evidence, {3005, 86}, "C200", "C201_RAEN"},
-        {"raen_exit", "라엔", Kind::Adult, {2640, 108}, "C201_RAEN", ""},
+        {"raen_exit", "라엔", Kind::Adult, {2640, 108}, "C201_RAEN", "C300"},
         {"exit_ledger", "운송 장부 사본", Kind::Evidence, {2510, 148}, "C201_LEDGER", ""},
         {"warehouse_manifest",
          "운송 표식이 찍힌 화물",
@@ -169,7 +182,31 @@ inline const std::vector<Site>& Sites()
          "C208",
          6,
          {{{1, 5, 3, 6}}, 1.2f}},
-        {"city_gate", "죽은 자의 도시 성문", Kind::Evidence, CityGate, "C208", ""}};
+        {"city_gate", "죽은 자의 도시 성문", Kind::Evidence, CityGate, "C208", ""},
+        {"city_gatekeeper", "피난처 문지기", Kind::Adult, CityGatekeeper, "C300", "", 6,
+         {{{1, 2, 5, 1}}, 1.f}},
+        {"city_baker", "빵 굽는 주령", Kind::Spirit, CityBaker, "C300", "", -1, {},
+         SpiritCatalog::Forgotten},
+        {"city_refugee", "피난민", Kind::Adult, {2460, -630}, "C300", "", 1,
+         {{{0, 3, 4, 2}}, .93f}},
+        {"city_lantern", "등불을 지키는 주령", Kind::Spirit, {2615, -875}, "C300", "", -1, {},
+         SpiritCatalog::Pilgrim},
+        {"city_grain", "곡물 자루", Kind::Evidence, CityGrain, "C301", "C302"},
+        {"city_oven", "부서진 화덕 손잡이", Kind::Evidence, CityOven, "C301", "C302"},
+        {"city_arrivals", "피난처 도착 장부", Kind::Evidence, CityEvidence[0], "C302", ""},
+        {"city_room", "묵었던 객실의 손수건", Kind::Evidence, CityEvidence[1], "C302", ""},
+        {"city_mark", "둘만 아는 길 표시", Kind::Evidence, CityEvidence[2], "C302", ""},
+        {"city_insignia", "기사의 휘장", Kind::Evidence, CityKnightRelic, "C303", "C304"},
+        {"city_knight", "통곡하는 기사", Kind::Spirit, CityKnight, "C303", "C304", -1, {},
+         SpiritCatalog::Skeleton},
+        {"city_disaster", "백 년 전 참사 기록", Kind::Evidence, CityArchive[0], "C304", ""},
+        {"city_portrait", "라엔을 닮은 옛 초상", Kind::Evidence, CityArchive[1], "C304", ""},
+        {"city_manifest", "최근 실험 운송 문서", Kind::Evidence, CityArchive[2], "C304", ""},
+        {"city_anchor_a", "기억의 고정점 · 화덕", Kind::Evidence, CityAnchors[0], "C305", ""},
+        {"city_anchor_b", "기억의 고정점 · 기사", Kind::Evidence, CityAnchors[1], "C305", ""},
+        {"city_anchor_c", "기억의 고정점 · 길 표시", Kind::Evidence, CityAnchors[2], "C305", ""},
+        {"raen_city", "라엔", Kind::Adult, CityRaen, "C307", ""},
+        {"city_facility", "지하 시설의 입구", Kind::Evidence, CityFacility, "C307", ""}};
     return sites;
 }
 
@@ -181,6 +218,8 @@ inline bool Visible(const Site& site, const Chapter& chapter)
 
 inline float PersonHeight(const Site& site)
 {
+    if (site.kind == Kind::Spirit)
+        return SpiritCatalog::Get(site.spiritSpecies).size;
     if (site.id == "smith")
     {
         return 64.f;

@@ -40,6 +40,8 @@ const char* CompletedStoryTitle() const
     {
         return "퀘스트 데이터 없음";
     }
+    if (chapter.step > chapter.Index("C307"))
+        return "3장 완료 · 죽은 자의 도시";
     if (chapter.step > chapter.Index("C208"))
     {
         return "2장 완료 · 죽은 자의 도시";
@@ -161,6 +163,20 @@ std::vector<std::string> JournalEntries()
         const auto* quest = chapter.Current();
         add(std::string("현재 목표 · ") + (quest ? quest->title.c_str() : CompletedStoryTitle()));
         add(ObjectiveHint());
+        if (levelOne.city.welcome >= 2)
+            add("도시 증언 · 빵 주령은 피란민과 길 잃은 아이들을 먹이려 했다.");
+        if (levelOne.city.meal)
+            add(levelOne.city.meal == 2 ? "도시 인연 · 공동 식사를 나눴다." : "도시 의뢰 · 보상을 받았다.");
+        if (levelOne.city.evidence == 7)
+            add("동생의 물증 · 이송 번호·손수건·둘만 아는 벽의 길 표시");
+        if (levelOne.city.knightRelic)
+            add("기사의 사연 · 이름 새긴 기사의 휘장을 찾고 있었다.");
+        if (levelOne.city.knightChoice)
+            add(levelOne.city.knightChoice == 1 ? "기사의 해결 · 진정" : "기사의 해결 · 결투");
+        if (levelOne.city.archive == 7)
+            add("기록관 · 백 년 전 참사와 최근 실험은 다른 사건. 지시자 마자크.");
+        if (levelOne.resolvedBosses.count(StoryEncounter::MirrorFaces))
+            add("기억의 핵 · 거울 회랑에서 회수");
         if (levelOne.resolvedBosses.count(StoryEncounter::EaterBoss) &&
             !(levelOne.finishedAdvancedRemnants & 1))
             add("고급 잔영 · 울음 먹는 자 / 공동묘지 묘역 내부");
@@ -615,7 +631,7 @@ void DrawMinimap()
     r.Triangle({cx, cy - 5}, {cx - 4, cy + 4}, {cx + 4, cy + 4}, Color(1, 1, 1));
     const auto* arena = StoryRoom::At(focus);
     const char* arenaNames[] = {
-        "순례길", "감금실", "수호전당", "기도 안뜰", "수도사 내전", "성자 예배당", "봉인진"};
+        "순례길", "감금실", "수호전당", "기도 안뜰", "수도사 내전", "성자 예배당", "봉인진", "거울 회랑"};
     r.Text(box.x + 10,
            box.y + 20,
            arena                           ? arenaNames[arena->slot]
@@ -687,6 +703,12 @@ void DrawQuestTracker()
                          (levelOne.garRecords & 4 ? 1 : 0);
         progress = done / 3.f;
         counter = std::to_string(done) + " / 3";
+    }
+    else if (IsCityTask(*quest))
+    {
+        const auto count = CityTaskProgress(*quest);
+        progress = float(count.first) / count.second;
+        counter = std::to_string(count.first) + " / " + std::to_string(count.second);
     }
     else
     {
@@ -897,6 +919,18 @@ void HUD()
     if (chapter.choicePending || levelOne.Dead())
     {
         r.Rect(0, 0, sw, sh, Color(0, 0, 0, .76f));
+        if (CityChoiceOpen())
+        {
+            const float w = (std::min)(640.f, sw - 40), x = (sw - w) / 2;
+            const float y = (sh - 306.f) / 2;
+            Panel(x, y, w, 306);
+            r.Text(x + 24, y + 29, "죽은 자의 도시 · 기억의 선택", gold, true);
+            WrappedText(x + 24, y + 57, w - 48, CityChoiceQuestion(), ivory, 2);
+            const auto labels = CityChoiceLabels();
+            for (int i = 0; i < 4; ++i)
+                if (labels[i][0]) UIButton(ShrineChoiceButton(i), labels[i]);
+            return;
+        }
         if (GarChoiceOpen())
         {
             const float w = (std::min)(640.f, sw - 40), x = (sw - w) / 2;
@@ -961,12 +995,13 @@ void HUD()
         {
             UIButton({x + 24, y + 62, w - 48, 44},
                      storyArena        ? "R  전투 공간 입구에서 재도전"
+                     : CityBattle()    ? "R  도시의 조사 지점에서 재도전"
                      : ShrineBattle()  ? "R  숲 사당에서 재도전"
                      : garEngaged      ? "R  가르 결투장에서 재도전"
                      : cemeteryEngaged ? "R  묘역 입구에서 재도전"
                                        : "F9  저장된 여정 불러오기");
             UIButton({x + 24, y + 120, w - 48, 44},
-                     storyArena || garEngaged || cemeteryEngaged || ShrineBattle()
+                     storyArena || garEngaged || cemeteryEngaged || ShrineBattle() || CityBattle()
                          ? "F9  저장된 여정 불러오기"
                          : "R  처음부터 시작");
         }

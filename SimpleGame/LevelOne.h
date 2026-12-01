@@ -83,6 +83,7 @@ class LevelOne
         float orderSealCooldown = 0;
         int garPattern = 0, garPressure = 0, garSequence = 0, garTrackedCompanion = -1;
         bool garHit = false;
+        bool mirrorSecondPhase = false;
         EaterBoss::State eater;
 
         bool SaintSealExposed() const
@@ -405,6 +406,11 @@ class LevelOne
     int shrineCaptureAttempts = 0;
     int garChoice = 0; // 1 spare, 2 finishing attack attempt, 3 ask for information.
     int garRecords = 0;
+    struct CityProgress
+    {
+        int welcome = 0, supplies = 0, meal = 0, evidence = 0;
+        int knightRelic = 0, knightChoice = 0, archive = 0, anchors = 0;
+    } city;
     bool eaterSealReady = false;
     int finishedAdvancedRemnants = 0;
     int advancedCaptureFailures[2] = {};
@@ -499,7 +505,7 @@ class LevelOne
         {
             orderSeal = {};
         }
-        if (!purified)
+        if (!purified || enemy.boss == StoryEncounter::CityEcho)
             return;
         const bool human = StoryEncounter::Get(enemy.boss).humanAttack >= 0;
         if (!human)
@@ -795,7 +801,7 @@ class LevelOne
                     finishedAdvancedRemnants &= ~StoryEncounter::AdvancedCaptureBit(enemy.boss);
                 const float roll = Roll();
                 enemy.remnantRarity = StoryEncounter::AdvancedCapture(enemy.boss) ? 4
-                                      : enemy.boss == 10                          ? 3
+                                      : enemy.boss == 10 || enemy.boss == StoryEncounter::CityKnight ? 3
                                       : enemy.type == SpiritCatalog::Saint        ? 3
                                       : roll < captureRules.rareChance            ? 3
                                       : roll < captureRules.rareChance + captureRules.uncommonChance
@@ -829,7 +835,15 @@ class LevelOne
     static bool IsCombatBoss(const Enemy& enemy)
     {
         return (enemy.boss >= 1 && enemy.boss <= 4) || enemy.boss == 12 ||
-               enemy.boss == StoryEncounter::Gar;
+               enemy.boss == StoryEncounter::Gar || enemy.boss == StoryEncounter::MirrorFaces ||
+               enemy.boss == StoryEncounter::CityKnight;
+    }
+
+    static int EnemyAttackType(const Enemy& enemy)
+    {
+        if (enemy.boss == StoryEncounter::MirrorFaces && enemy.mirrorSecondPhase)
+            return 2;
+        return StoryEncounter::AttackType(enemy.boss, enemy.type);
     }
 
     template <class Collision>
@@ -913,6 +927,12 @@ class LevelOne
         {
             enemy.maximum = 620.f;
         }
+        else if (id == StoryEncounter::CityKnight)
+            enemy.maximum = 260.f;
+        else if (id == StoryEncounter::CityEcho)
+            enemy.maximum = 85.f;
+        else if (id == StoryEncounter::MirrorFaces)
+            enemy.maximum = 680.f;
         enemy.health = enemy.maximum;
         enemies.push_back(enemy);
     }
@@ -2263,10 +2283,20 @@ class LevelOne
                 enemy.returning = false;
             }
             const double distance = Distance(enemyTarget, enemy.position);
-            if (!enemy.returning && !enemy.alerted && distance < combat.aggro &&
+            const bool protectedCity = enemy.boss == 0 &&
+                (World::CityReserved(enemyTarget) || World::CityReserved(enemy.position));
+            if (protectedCity && (enemy.alerted || World::CityReserved(enemy.position)))
+            {
+                enemy.alerted = false;
+                enemy.returning = true;
+                enemy.phase = 0;
+                enemy.npcTarget = enemy.residentTargetIndex = -1;
+            }
+            if (!protectedCity && !enemy.returning && !enemy.alerted && distance < combat.aggro &&
                 ClearLine(enemy.position, enemyTarget, blocked))
                 enemy.alerted = true;
-            if (!shrine && enemy.alerted && (arenaBoss == 0 || enemy.boss != arenaBoss) &&
+            if (!shrine && enemy.alerted && (arenaBoss == 0 || enemy.boss != arenaBoss ||
+                enemy.boss == StoryEncounter::CityKnight || enemy.boss == StoryEncounter::CityEcho) &&
                 OutsidePursuit(enemy, enemyTarget))
             {
                 enemy.alerted = false;
@@ -2395,6 +2425,12 @@ class LevelOne
                 }
                 if (shot.hostile)
                 {
+                    if (World::CityReserved(shot.position) && arenaBoss != StoryEncounter::CityKnight &&
+                        arenaBoss != StoryEncounter::CityEcho)
+                    {
+                        shot.remaining = 0;
+                        break;
+                    }
                     for (size_t i = 0; i < residentCombatants.size(); ++i)
                     {
                         if (residentCombatants[i].health > 0 &&

@@ -9,6 +9,11 @@ bool Prototype::CemeteryCleared() const
 
 bool Prototype::StoryVisible(const StoryLayout::Site& site) const
 {
+    if ((site.id == "city_grain" && (levelOne.city.supplies & 1)) ||
+        (site.id == "city_oven" && (levelOne.city.supplies & 2)) ||
+        (site.id == "city_insignia" && levelOne.city.knightRelic) ||
+        (site.id == "city_knight" && levelOne.city.knightChoice != 0))
+        return false;
     if (site.id == "gar_post" && storyScene == StoryScene::GarVictory)
         return true;
     if ((site.id == "gar_index" && levelOne.garChoice == 2) ||
@@ -43,6 +48,8 @@ WorldPoint Prototype::StoryObjectivePosition(const Chapter::Quest& quest) const
         }
         return room->outside;
     }
+    if (IsCityTask(quest))
+        return CityObjectivePosition(quest);
     if (quest.id == "C205")
     {
         if (garEngaged)
@@ -127,6 +134,8 @@ std::string Prototype::StoryObjectiveText(const Chapter::Quest& quest) const
         if (room->encounter != StoryEncounter::SaintBoss || !chapter.saintSealUnderstood)
             return std::string(StoryEncounter::Get(room->encounter).name) + " 격파";
     }
+    if (IsCityTask(quest))
+        return CityObjectiveText(quest);
     if (quest.id == "C205")
         return garEngaged ? "가르 체력을 10%까지 낮추기" : "결투장 입구에서 F로 진입하기";
     if (quest.id == "C207")
@@ -1032,6 +1041,7 @@ void Prototype::RetryCemetery()
 
 void Prototype::ResetStoryEvent()
 {
+    cityEchoAnchor = -1;
     storyScene = StoryScene::None;
     storySceneTime = 0;
     cemeteryBossPosition = CemeteryRoom::Boss();
@@ -1165,6 +1175,7 @@ void Prototype::UpdateStoryScene(float dt)
                            : storyScene == StoryScene::GarEntrance    ? 5.f
                            : storyScene == StoryScene::GarEscort      ? 4.5f
                            : storyScene == StoryScene::CityArrival    ? 9.f
+                           : storyScene == StoryScene::CityConfession ? 10.f
                                                                       : 6.f;
     WorldPoint focus = cemeteryBossPosition;
     if (storyScene == StoryScene::RoomVictory && storySceneTime >= 2.8f)
@@ -1187,6 +1198,10 @@ void Prototype::UpdateStoryScene(float dt)
     else if (storyScene == StoryScene::CityArrival)
     {
         focus = storySceneTime < 3.f ? StoryLayout::CityGate : StoryLayout::CitySquare;
+    }
+    else if (storyScene == StoryScene::CityConfession)
+    {
+        focus = storySceneTime < 6.5f ? StoryLayout::CityRaen : StoryLayout::CityFacility;
     }
     else if (storyScene == StoryScene::ArenaEntrance || storyScene == StoryScene::ArenaVictory)
     {
@@ -1295,6 +1310,15 @@ void Prototype::FinishStoryScene()
         ++levelOne.stones;
         levelOne.gold += 35;
         AdvanceChapter();
+        autoSaveTime = 30;
+    }
+    else if (finished == StoryScene::CityConfession && quest && quest->id == "C307")
+    {
+        ++levelOne.tickets[2];
+        levelOne.potions += 2;
+        AdvanceChapter();
+        Say("3장 완료 · 죽은 자의 도시", "라엔: 나는 그 사람의 기억을 이어받았지만, 지금의 나는 나야. 시설 안에서 동생을 구할 방법을 찾자.");
+        dialoguePending = true;
         autoSaveTime = 30;
     }
     else if (finished == StoryScene::ArenaEntrance || finished == StoryScene::ShrineEntrance)
@@ -1410,6 +1434,13 @@ void Prototype::DrawStorySceneOverlay()
                       ? "종이 울리고, 성문 너머의 주령들은 싸울 기색 없이 서 있다."
                       : "라엔: 여기, 백 년 전에 끝났어야 할 도시야.";
     }
+    else if (storyScene == StoryScene::CityConfession)
+    {
+        title = "3장 완료 · 죽은 자의 도시";
+        caption = storySceneTime < 3.2f ? "초상과 기억의 핵이 같은 얼굴을 비춘다. 라엔은 오랫동안 침묵한다."
+                  : storySceneTime < 6.5f ? "라엔: 여기서 죽은 사람의 기억을 내가 가지고 있어. 나는 그 기억에서 태어났지만, 그와 같은 사람은 아니야."
+                                         : "기억의 핵이 시설의 문을 열었다. 마자크가 빼앗은 것의 정체를 이제 확인해야 한다.";
+    }
     else
     {
         title = "자연적으로 생긴 흔적이 아니다";
@@ -1430,7 +1461,8 @@ void Prototype::BindStoryArenas()
                                      Color(.36f, .55f, .42f),
                                      Color(.36f, .36f, .57f),
                                      Color(.55f, .36f, .65f),
-                                     Color(.68f, .52f, .25f)};
+                                     Color(.68f, .52f, .25f),
+                                     Color(.36f, .67f, .76f)};
     const auto* current = chapter.Current();
     const auto* occupied = StoryRoom::At(player);
     for (const auto& room : StoryRoom::Rooms())
@@ -1844,6 +1876,23 @@ void Prototype::BindCityEntrance()
             }
         };
     }
+    if (storyScene == StoryScene::CityConfession)
+    {
+        auto& memory = scene.Ensure("city-preview/memory-core", "city-preview");
+        memory.layer = ActorLayer::Atmosphere;
+        memory.draw = [this](const Actor&)
+        {
+            const auto at = storySceneTime < 6.5f ? StoryLayout::CityRaen : StoryLayout::CityFacility;
+            for (int i = 0; i < 16; ++i)
+            {
+                const float a = i * 2.39996f + storySceneTime;
+                const Point p = Screen(at.x + std::cos(a) * 35, at.y + std::sin(a) * 35, 25 + i * 4);
+                r.EnergyParticle(p, 12, 5, a, Color(.55f, .85f, 1.f, .48f), storySceneTime + i, true);
+            }
+        };
+    }
+    if (chapter.step >= chapter.Index("C300"))
+        return;
     const WorldPoint sites[] = {{2270, -640}, {2430, -645}};
     const int species[] = {SpiritCatalog::Forgotten, SpiritCatalog::Pilgrim};
     for (int i = 0; i < 2; ++i)

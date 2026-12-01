@@ -58,11 +58,16 @@ class World
     {
         return (p.x >= 1740 - margin && p.x <= 2680 + margin && p.y >= 100 - margin &&
                 p.y <= 480 + margin) ||
-               (p.x >= 2000 - margin && p.x <= 2600 + margin && p.y >= -810 - margin &&
-                p.y <= -450 + margin);
+               CityReserved(p, margin);
     }
 
-    static constexpr int BossRoomCount = 7;
+    static bool CityReserved(WorldPoint p, double margin = 0)
+    {
+        return p.x >= 2000 - margin && p.x <= 2670 + margin &&
+               p.y >= -1235 - margin && p.y <= -450 + margin;
+    }
+
+    static constexpr int BossRoomCount = 8;
 
     static WorldObject BossRoomBounds(int index)
     {
@@ -338,7 +343,7 @@ class World
     {
         if (BossRoomReserved(p))
             return "전용 결계";
-        if (p.x >= 2000 && p.x <= 2600 && p.y >= -810 && p.y <= -450)
+        if (CityReserved(p))
         {
             return "죽은 자의 도시";
         }

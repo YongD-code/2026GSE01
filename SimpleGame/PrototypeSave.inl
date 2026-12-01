@@ -2,7 +2,7 @@
 bool CanSaveProgress() const
 {
     if (titleScreen || openingPlaying || storyScene != StoryScene::None || cemeteryEngaged ||
-        storyArena || garEngaged || levelOne.replayBoss || levelOne.Dead() || chapter.quests.empty() ||
+        storyArena || garEngaged || CityBattle() || levelOne.replayBoss || levelOne.Dead() || chapter.quests.empty() ||
         levelOne.dodgeTime > 0 || levelOne.invulnerability > 0 ||
         levelOne.orderSeal.remaining > 0 || !skillEffects.empty())
     {
@@ -187,7 +187,7 @@ void RefreshSavedStoryDialogue()
 {
     if (chapter.choicePending)
     {
-        if (!ShrineChoiceOpen() && !GarChoiceOpen())
+        if (!ShrineChoiceOpen() && !GarChoiceOpen() && !CityChoiceOpen())
         {
             Say("마을 아이", "아이에게 동생의 행방을 물어볼까요?");
         }
@@ -332,6 +332,21 @@ bool LoadProgress(bool startup = false, int slot = 0)
         }
         return false;
     };
+    if (state.formatVersion < 17)
+    {
+        const auto repairCity = [&](WorldPoint p)
+        {
+            if (const auto* room = StoryRoom::At(p))
+                if (room->encounter == StoryEncounter::MirrorFaces)
+                {
+                    const auto bounds = StoryRoom::Bounds(*room);
+                    return Population::OpenPoint({bounds.x + bounds.w * .5, bounds.y + bounds.d + 48}, blocked);
+                }
+            return World::CityReserved(p, 16) && blocked(p) ? Population::OpenPoint(p, blocked) : p;
+        };
+        state.player = repairCity(state.player);
+        state.spirit = repairCity(state.spirit);
+    }
     if (state.formatVersion < 7)
     {
         state.player = Population::OpenPoint(state.player, blocked);

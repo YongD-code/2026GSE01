@@ -51,6 +51,7 @@ class Prototype
         GarEntrance,
         GarEscort,
         CityArrival,
+        CityConfession,
         ArenaEntrance,
         ArenaVictory,
         ShrineEntrance,
@@ -300,7 +301,8 @@ class Prototype
     {
         const auto* quest = chapter.Current();
         return site && quest &&
-               (quest->trigger == "talk:" + site->id || quest->trigger == "inspect:" + site->id ||
+               ((IsCityTask(*quest) && !CityBattle() && Distance(site->position, CityObjectivePosition(*quest)) < 1.) ||
+                quest->trigger == "talk:" + site->id || quest->trigger == "inspect:" + site->id ||
                 quest->trigger == "choice:" + site->id);
     }
 
@@ -342,6 +344,10 @@ class Prototype
             levelOne.tickets[2] > 0)
         {
             levelOne.Capture(player, false, true);
+            return;
+        }
+        if (InteractCity())
+        {
             return;
         }
         if (InteractArena())
@@ -424,6 +430,8 @@ class Prototype
 
     std::string StoryDialogue(const StoryLayout::Site& site) const
     {
+        if (const char* city = CitySiteText(site.id))
+            return city;
         const bool forgotten = chapter.step >= chapter.Index("P008_VILLAGER");
         if (site.id == "sibling")
             return "길이 엇갈리면 돌담의 표시를 따라와. 우리 같이 집으로 돌아가야지.";
@@ -532,6 +540,10 @@ class Prototype
             return;
         }
         if (UpdateGar(*quest))
+        {
+            return;
+        }
+        if (UpdateCity(*quest))
         {
             return;
         }
@@ -666,6 +678,7 @@ class Prototype
         int type = 0, boss = 0;
         bool alerted = false, weakened = false;
         bool running = false;
+        bool mirrorSecondPhase = false;
     };
 
     void DrawEnemy(const EnemyVisual& enemy, CharacterModel::State* state);
@@ -709,6 +722,7 @@ class Prototype
 
 #include "PrototypePopulation.inl"
 #include "PrototypeControls.inl"
+#include "PrototypeCity.inl"
 #include "PrototypeSave.inl"
 #include "PrototypeMenu.inl"
 #include "PrototypeBestiary.inl"
@@ -1197,6 +1211,11 @@ class Prototype
         }
         if (chapter.choicePending && !journal)
         {
+            if (CityChoiceOpen())
+            {
+                if (key >= '1' && key <= '4') ChooseCity(key - '0');
+                return;
+            }
             if (GarChoiceOpen())
             {
                 if (key >= '1' && key <= '4')
@@ -1311,6 +1330,11 @@ class Prototype
 
         if (key == 'r' && levelOne.Dead())
         {
+            if (CityBattle())
+            {
+                RetryCity();
+                return;
+            }
             if (storyArena)
             {
                 RetryArena();
