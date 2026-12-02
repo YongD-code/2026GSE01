@@ -15,7 +15,7 @@
 class SaveGame
 {
   public:
-    static constexpr int CurrentVersion = 18;
+    static constexpr int CurrentVersion = 19;
 
     struct State
     {
@@ -257,6 +257,12 @@ class SaveGame
                      l.lab.memoryChoice, l.lab.route, l.lab.powerSeals, l.lab.evacuated, l.lab.coreDestroyed,
                      l.lab.officialDeath, l.lab.returned, l.lab.raenCost, l.lab.successor, l.lab.aftermath);
             a.Fields(l.lab.escort.x, l.lab.escort.y);
+        }
+        if (version >= 19)
+        {
+            a.Fields(l.operation.reports, l.operation.clinic, l.operation.diagram,
+                     l.operation.separated, l.operation.defended, l.operation.support, l.operation.evidence,
+                     l.operation.response, l.operation.assembly, l.operation.opened);
         }
         std::string rng;
         if (!a.reading)
@@ -769,6 +775,32 @@ class SaveGame
                 (c.choicePending && c.step == research && lab.research != 7))
                 return false;
         }
+        if (s.formatVersion >= 19)
+        {
+            const auto& o = l.operation;
+            const int reports = authored.Index("C500"), clinic = authored.Index("C501"), diagram = authored.Index("C502"),
+                war = authored.Index("C503"), sever = authored.Index("C503_SEVER"), defend = authored.Index("C503_DEFEND"),
+                support = authored.Index("C503_SUPPORT"), avatar = authored.Index("C504"), response = authored.Index("C505"),
+                assembly = authored.Index("C506"), opened = authored.Index("C507");
+            const auto bounded = [&](int value, int stage, int maximum)
+            {
+                return Number(value, 0, maximum) && (c.step >= stage || value == 0) &&
+                       (c.step <= stage || value == maximum);
+            };
+            const auto mask = [&](int value, int stage, int maximum)
+            {
+                return bounded(value, stage, maximum) && (value == 0 || value == 1 || value == 3 || value == 7);
+            };
+            if (!mask(o.reports, reports, 7) || !mask(o.clinic, clinic, 3) || !mask(o.diagram, diagram, 7) ||
+                (l.resolvedBosses.count(StoryEncounter::WarRelay) != size_t(c.step > war)) ||
+                !bounded(o.separated, sever, 3) || o.defended != (c.step > defend ? 3 : 0) ||
+                !Number(o.support, 0, 3) || (c.step < support && o.support != 0) ||
+                (l.resolvedBosses.count(StoryEncounter::RemoteAvatar) != size_t(c.step > avatar)) ||
+                !mask(o.evidence, response, 3) || !Number(o.response, 0, 3) ||
+                ((c.step > response) != (o.response != 0)) || !mask(o.assembly, assembly, 7) ||
+                o.opened != int(c.step > opened) || (c.choicePending && c.step == response && o.evidence != 3))
+                return false;
+        }
         const int orderFight = authored.Index("C201");
         const bool beforeOrderFight = c.step < orderFight;
         const auto defeatedGuards = l.resolvedBosses.count(StoryEncounter::OrderSwordsman) +
@@ -830,7 +862,8 @@ class SaveGame
             (c.choicePending && c.step != authored.Index("P001_WITNESS") &&
              c.step != shrineChoice && c.step != garChoice && c.step != authored.Index("C301") &&
              c.step != authored.Index("C303") && c.step != authored.Index("C305") &&
-             c.step != authored.Index("C401") && c.step != authored.Index("C403")))
+             c.step != authored.Index("C401") && c.step != authored.Index("C403") &&
+             c.step != authored.Index("C505") && c.step != authored.Index("C507")))
         {
             return false;
         }
@@ -905,6 +938,7 @@ class SaveGame
                 if ((!e.weakened && l.resolvedBosses.count(e.boss)) ||
                     e.boss == StoryEncounter::CityEcho || e.boss == StoryEncounter::MirrorFaces ||
                     e.boss == StoryEncounter::FailedHeir || e.boss == StoryEncounter::MemoryKing ||
+                    e.boss == StoryEncounter::WarRelay || e.boss == StoryEncounter::RemoteAvatar ||
                     (e.boss == StoryEncounter::CityKnight && !e.weakened) ||
                     (e.boss == StoryEncounter::OrderSealer && c.step < sealerFight) ||
                     e.boss == StoryEncounter::Gar ||
@@ -982,6 +1016,21 @@ class SaveGame
             return true;
         }
         const int cityStart = chapter.Index("C300");
+        const int operationStart = chapter.Index("C500");
+        if (operationStart < int(chapter.quests.size()) && candidate.story == StoryHash(chapter, operationStart))
+        {
+            if (candidate.chapter.step > operationStart) return false;
+            candidate.story = currentStory;
+            if (candidate.chapter.step == operationStart)
+            {
+                candidate.chapter.rewardPending = true;
+                candidate.dialogue = false;
+                candidate.speaker.clear();
+                candidate.message.clear();
+                candidate.messageTime = 0;
+            }
+            return true;
+        }
         const int labStart = chapter.Index("C400");
         if (labStart < int(chapter.quests.size()) && candidate.story == StoryHash(chapter, labStart))
         {
