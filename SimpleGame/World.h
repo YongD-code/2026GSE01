@@ -58,7 +58,8 @@ class World
     {
         return (p.x >= 1740 - margin && p.x <= 2680 + margin && p.y >= 100 - margin &&
                 p.y <= 480 + margin) ||
-               CityReserved(p, margin) || LabReserved(p, margin) || OperationReserved(p, margin);
+               CityReserved(p, margin) || LabReserved(p, margin) || OperationReserved(p, margin) ||
+               FinalReserved(p, margin);
     }
 
     static bool CityReserved(WorldPoint p, double margin = 0)
@@ -81,23 +82,34 @@ class World
                 p.y >= -900 - margin && p.y <= -430 + margin);
     }
 
-    static constexpr int BossRoomCount = 12;
+    static bool FinalReserved(WorldPoint p, double margin = 0)
+    {
+        return p.x >= 9200 - margin && p.x <= 10900 + margin &&
+               p.y >= -1150 - margin && p.y <= -330 + margin;
+    }
+
+    static constexpr int BossRoomCount = 14;
 
     static WorldObject BossRoomBounds(int index)
     {
+        if (index == 12)
+            return {0, 10100., -2250., 780., 580., 0};
+        if (index == 13)
+            return {0, 11000., -2250., 540., 440., 0};
         return {0, 900. + index * 640., -1700., 540., 440., 0};
     }
 
     static bool BossRoomReserved(WorldPoint p, double margin = 0)
     {
-        if (p.y < -1700 - margin || p.y > -1260 + margin)
+        if (p.y < -2250 - margin || p.y > -1260 + margin)
         {
             return false;
         }
         for (int i = 0; i < BossRoomCount; ++i)
         {
             const auto b = BossRoomBounds(i);
-            if (p.x >= b.x - margin && p.x <= b.x + b.w + margin)
+            if (p.x >= b.x - margin && p.x <= b.x + b.w + margin &&
+                p.y >= b.y - margin && p.y <= b.y + b.d + margin)
                 return true;
         }
         return false;
@@ -363,6 +375,8 @@ class World
         }
         if (LabReserved(p))
             return "지하 연구시설";
+        if (FinalReserved(p))
+            return "최종 기억 세계";
         if (OperationReserved(p))
             return "칠흔 작전 거점";
         const int village = VillageAt(p);

@@ -425,6 +425,13 @@ class LevelOne
         int separated = 0, defended = 0, support = 0, evidence = 0;
         int response = 0, assembly = 0, opened = 0;
     } operation;
+    struct FinalProgress
+    {
+        int anchors = 0, echoChoice = 0, plan = 0, nameLinks = 0, remembered = 0;
+        int pipes = 0, rescue = 0, transformed = 0, seals = 0, coreExposed = 0, coreDestroyed = 0;
+        int family = 0, recovery = 0, successorSeen = 0, letters = 0, credits = 0;
+        WorldPoint sibling = {0, 0}, raen = {0, 0};
+    } finale;
     bool eaterSealReady = false;
     int finishedAdvancedRemnants = 0;
     int advancedCaptureFailures[2] = {};
@@ -515,7 +522,8 @@ class LevelOne
             camps[enemy.camp].defeated |= 1u << enemy.slot;
             camps[enemy.camp].health[enemy.slot] = 0;
         }
-        if (enemy.boss == StoryEncounter::OrderSealer || enemy.boss == StoryEncounter::Gar)
+        if (enemy.boss == StoryEncounter::OrderSealer || enemy.boss == StoryEncounter::Gar ||
+            enemy.boss == StoryEncounter::Mazak)
         {
             orderSeal = {};
         }
@@ -733,7 +741,8 @@ class LevelOne
             return;
         }
         if (enemy.boss == StoryEncounter::MirrorFaces || enemy.boss == StoryEncounter::FailedHeir ||
-            enemy.boss == StoryEncounter::WarRelay || enemy.boss == StoryEncounter::RemoteAvatar)
+            enemy.boss == StoryEncounter::WarRelay || enemy.boss == StoryEncounter::RemoteAvatar ||
+            enemy.boss == StoryEncounter::Mazak)
         {
             if (enemy.mirrorSecondPhase && enemy.phase == 4)
                 return;
@@ -743,6 +752,13 @@ class LevelOne
         if (enemy.boss == StoryEncounter::MemoryKing && !lab.coreDestroyed)
         {
             const float floor = enemy.maximum * (lab.powerSeals == 3 ? .2f : .5f);
+            damage = (std::min)(damage, (std::max)(0.f, enemy.health - floor));
+        }
+        if (enemy.boss == StoryEncounter::NameEater && finale.nameLinks != 7)
+            damage = (std::min)(damage, (std::max)(0.f, enemy.health - enemy.maximum * .5f));
+        if (enemy.boss == StoryEncounter::FinalCurse && !finale.coreDestroyed)
+        {
+            const float floor = enemy.maximum * (finale.seals == 7 ? .12f : .45f);
             damage = (std::min)(damage, (std::max)(0.f, enemy.health - floor));
         }
         if (feedback && damage > 0 && enemy.flash <= .05f)
@@ -865,7 +881,8 @@ class LevelOne
                enemy.boss == StoryEncounter::Gar || enemy.boss == StoryEncounter::MirrorFaces ||
                enemy.boss == StoryEncounter::CityKnight || enemy.boss == StoryEncounter::FailedHeir ||
                enemy.boss == StoryEncounter::MemoryKing || enemy.boss == StoryEncounter::WarRelay ||
-               enemy.boss == StoryEncounter::RemoteAvatar;
+               enemy.boss == StoryEncounter::RemoteAvatar || enemy.boss == StoryEncounter::Mazak ||
+               enemy.boss == StoryEncounter::NameEater || enemy.boss == StoryEncounter::FinalCurse;
     }
 
     static int EnemyAttackType(const Enemy& enemy)
@@ -875,6 +892,8 @@ class LevelOne
         if ((enemy.boss == StoryEncounter::FailedHeir || enemy.boss == StoryEncounter::MemoryKing ||
              enemy.boss == StoryEncounter::WarRelay || enemy.boss == StoryEncounter::RemoteAvatar) && enemy.mirrorSecondPhase)
             return 2;
+        if (enemy.boss == StoryEncounter::Mazak && enemy.mirrorSecondPhase)
+            return 3;
         return StoryEncounter::AttackType(enemy.boss, enemy.type);
     }
 
@@ -973,6 +992,12 @@ class LevelOne
             enemy.maximum = 680.f;
         else if (id == StoryEncounter::RemoteAvatar)
             enemy.maximum = 760.f;
+        else if (id == StoryEncounter::Mazak)
+            enemy.maximum = 1100.f;
+        else if (id == StoryEncounter::NameEater)
+            enemy.maximum = 900.f;
+        else if (id == StoryEncounter::FinalCurse)
+            enemy.maximum = 1650.f;
         enemy.health = enemy.maximum;
         enemies.push_back(enemy);
     }
@@ -1817,9 +1842,15 @@ class LevelOne
             AttackGar(enemy, player, dt, blocked, companion, equipped);
             return;
         }
+        if (enemy.boss == StoryEncounter::FinalCurse && finale.coreExposed)
+        {
+            enemy.phase = 0;
+            enemy.animation.moving = false;
+            return;
+        }
         if (enemy.boss == StoryEncounter::MirrorFaces || enemy.boss == StoryEncounter::FailedHeir ||
             enemy.boss == StoryEncounter::MemoryKing || enemy.boss == StoryEncounter::WarRelay ||
-            enemy.boss == StoryEncounter::RemoteAvatar)
+            enemy.boss == StoryEncounter::RemoteAvatar || enemy.boss == StoryEncounter::Mazak)
         {
             const bool king = enemy.boss == StoryEncounter::MemoryKing;
             if (!enemy.mirrorSecondPhase && enemy.health <= enemy.maximum * (king ? .2f : .5f) + .01f &&
@@ -1833,6 +1864,7 @@ class LevelOne
                     "천 개의 얼굴 · 라엔의 모습을 흉내 내기 시작했다. 실제 라엔이 아니다." :
                     enemy.boss == StoryEncounter::WarRelay ? "중계기사 · 참격에서 원거리 주력 파편으로 전환한다." :
                     enemy.boss == StoryEncounter::RemoteAvatar ? "원격 매개체 · 의식이 흔들리며 주력 투사체를 흩뿌린다." :
+                    enemy.boss == StoryEncounter::Mazak ? "마자크 · 지배 주령의 의식과 구속 기술을 사용한다." :
                     "실패 계승체 · 기록된 투사체 전투를 재현한다.";
             }
             if (enemy.phase == 4)
@@ -1846,7 +1878,7 @@ class LevelOne
         const int attackType = EnemyAttackType(enemy);
         enemy.stagger = (std::max)(0.f, enemy.stagger - dt);
         enemy.staggerGuard = (std::max)(0.f, enemy.staggerGuard - dt);
-        const bool orderSealer = enemy.boss == StoryEncounter::OrderSealer;
+        const bool orderSealer = enemy.boss == StoryEncounter::OrderSealer || enemy.boss == StoryEncounter::Mazak;
         if (orderSealer)
         {
             enemy.orderSealCooldown = (std::max)(0.f, enemy.orderSealCooldown - dt);
@@ -2352,9 +2384,10 @@ class LevelOne
             const bool protectedCity = enemy.boss == 0 &&
                 (World::CityReserved(enemyTarget) || World::CityReserved(enemy.position) ||
                  World::LabReserved(enemyTarget) || World::LabReserved(enemy.position) ||
-                 World::OperationReserved(enemyTarget) || World::OperationReserved(enemy.position));
+                 World::OperationReserved(enemyTarget) || World::OperationReserved(enemy.position) ||
+                 World::FinalReserved(enemyTarget) || World::FinalReserved(enemy.position));
             if (protectedCity && (enemy.alerted || World::CityReserved(enemy.position) || World::LabReserved(enemy.position) ||
-                                  World::OperationReserved(enemy.position)))
+                                  World::OperationReserved(enemy.position) || World::FinalReserved(enemy.position)))
             {
                 enemy.alerted = false;
                 enemy.returning = true;
@@ -2494,7 +2527,7 @@ class LevelOne
                 }
                 if (shot.hostile)
                 {
-                    if ((World::CityReserved(shot.position) || World::LabReserved(shot.position) || World::OperationReserved(shot.position)) && arenaBoss != StoryEncounter::CityKnight &&
+                    if ((World::CityReserved(shot.position) || World::LabReserved(shot.position) || World::OperationReserved(shot.position) || World::FinalReserved(shot.position)) && arenaBoss != StoryEncounter::CityKnight &&
                         arenaBoss != StoryEncounter::CityEcho)
                     {
                         shot.remaining = 0;

@@ -68,6 +68,26 @@ inline constexpr std::array<WorldPoint, 3> OperationAssembly = {{{7750, -620}, {
 inline constexpr WorldPoint OperationFinalGate = {8820, -1020};
 inline constexpr WorldPoint OperationCentral = {9390, -510};
 inline constexpr WorldPoint OperationSiblingMark = {9390, -775};
+inline constexpr std::array<WorldPoint, 3> FinalAnchors = {{{9390, -775}, {9730, -650}, {9940, -870}}};
+inline constexpr WorldPoint FinalEcho = {10020, -650};
+inline constexpr std::array<WorldPoint, 3> FinalPlan = {{{10300, -530}, {10460, -550}, {10590, -720}}};
+inline constexpr WorldPoint FinalGate = {10680, -950};
+inline constexpr WorldPoint FinalNameGate = {10480, -990};
+inline constexpr std::array<WorldPoint, 3> FinalNameLinks = {{{11105, -2100}, {11435, -2100}, {11270, -1950}}};
+inline constexpr std::array<WorldPoint, 3> FinalPipes = {{{10020, -1020}, {10210, -1020}, {10120, -885}}};
+inline constexpr WorldPoint FinalSibling = {10280, -875};
+inline constexpr WorldPoint FinalWounded = {10380, -875};
+inline constexpr WorldPoint FinalWard = {10470, -800};
+inline constexpr WorldPoint FinalSafe = {10260, -425};
+inline constexpr WorldPoint FinalAid = {10430, -425};
+inline constexpr std::array<WorldPoint, 3> FinalSeals = {{{10190, -2150}, {10790, -2150}, {10490, -1840}}};
+inline constexpr WorldPoint FinalCore = {10490, -2200};
+inline constexpr WorldPoint FinalRitualCenter = {10490, -1960};
+inline constexpr WorldPoint FinalHome = {-220, 20};
+inline constexpr WorldPoint FinalHomeSibling = {-325, -65};
+inline constexpr WorldPoint FinalHomeRaen = {-70, -65};
+inline constexpr WorldPoint FinalHomeSuccessor = {-430, 75};
+inline constexpr std::array<WorldPoint, 3> FinalLetters = {{{-260, 135}, {-80, 125}, {95, 135}}};
 constexpr double SaintSealInteractRange = 55;
 
 struct OrderGuard
@@ -296,7 +316,34 @@ inline const std::vector<Site>& Sites()
         {"op_survivor", "구출된 피해자", Kind::Adult, {8200, -785}, "C506", "", 1, {{{0, 4, 2, 0}}, .95f}},
         {"op_final_gate", "중앙 통로 개방 장치", Kind::Evidence, OperationFinalGate, "C507", ""},
         {"op_central_return", "작전 거점 귀환문", Kind::Evidence, OperationCentral, "C507", ""},
-        {"op_sibling_mark", "둘만의 길 표시", Kind::Evidence, OperationSiblingMark, "C507", ""}};
+        {"op_sibling_mark", "둘만의 길 표시", Kind::Evidence, OperationSiblingMark, "C507", "C600"},
+        {"final_anchor_a", "묘역의 기억 고정점", Kind::Evidence, FinalAnchors[0], "C600", ""},
+        {"final_anchor_b", "수도원의 기억 고정점", Kind::Evidence, FinalAnchors[1], "C600", ""},
+        {"final_anchor_c", "도시의 기억 고정점", Kind::Evidence, FinalAnchors[2], "C600", ""},
+        {"final_echo", "마지막 메아리", Kind::Spirit, FinalEcho, "C601", "C602", -1, {}, SpiritCatalog::Forgotten},
+        {"raen_final", "라엔", Kind::Adult, FinalPlan[0], "C602", "C605_RESCUE"},
+        {"final_plan", "귀환 장치 표식 도면", Kind::Evidence, FinalPlan[1], "C602", ""},
+        {"final_ward_plan", "구조대 결계 담당", Kind::Adult, FinalPlan[2], "C602", "", 6, {{{0, 3, 0, 2}}, 1.f}},
+        {"final_name_a", "이름의 은폐 매개", Kind::Evidence, FinalNameLinks[0], "C604", "C605"},
+        {"final_name_b", "피의 은폐 매개", Kind::Evidence, FinalNameLinks[1], "C604", "C605"},
+        {"final_name_c", "물건의 은폐 매개", Kind::Evidence, FinalNameLinks[2], "C604", "C605"},
+        {"final_pipe_a", "서쪽 주입 관로", Kind::Evidence, FinalPipes[0], "C605", ""},
+        {"final_pipe_b", "동쪽 주입 관로", Kind::Evidence, FinalPipes[1], "C605", ""},
+        {"final_separator", "외부 주력 분리 장치", Kind::Evidence, FinalPipes[2], "C605", ""},
+        {"final_sibling", "동생", Kind::Child, FinalSibling, "C605", "E002", 0},
+        {"raen_rescued", "라엔", Kind::Adult, FinalWounded, "C605_RESCUE", "E002"},
+        {"final_ward", "구조대 결계 담당", Kind::Adult, FinalWard, "C605_RESCUE", "", 6, {{{0, 3, 0, 2}}, 1.f}},
+        {"final_transport", "구조대 운반 담당", Kind::Adult, {10205, -790}, "C605_RESCUE", "E002", 4, {{{2, 2, 1, 0}}, 1.04f}},
+        {"final_safe", "구조대 안전선", Kind::Evidence, FinalSafe, "C605_RESCUE", ""},
+        {"final_aid", "구조대 의무 담당", Kind::Adult, FinalAid, "C605_RESCUE", "", 1, {{{1, 2, 0, 2}}, .98f}},
+        {"final_seal_a", "첫 번째 칠흔 봉인", Kind::Evidence, FinalSeals[0], "C607", "C608"},
+        {"final_seal_b", "두 번째 칠흔 봉인", Kind::Evidence, FinalSeals[1], "C607", "C608"},
+        {"final_seal_c", "세 번째 칠흔 봉인", Kind::Evidence, FinalSeals[2], "C607", "C608"},
+        {"final_core", "만인의 저주 · 핵", Kind::Evidence, FinalCore, "C608", "E001"},
+        {"raen_epilogue", "라엔", Kind::Adult, FinalHomeRaen, "E002", ""},
+        {"final_letter_a", "주민의 편지", Kind::Evidence, FinalLetters[0], "E004", ""},
+        {"final_letter_b", "도시와 사당의 편지", Kind::Evidence, FinalLetters[1], "E004", ""},
+        {"final_letter_c", "성흔회의 마지막 보고", Kind::Evidence, FinalLetters[2], "E004", ""}};
     return sites;
 }
 
@@ -354,7 +401,13 @@ inline const std::vector<WorldObject>& Buildings()
                                                        {2, 7510, -1080, 35, 28, 102},
                                                        {2, 8840, -1090, 35, 28, 102},
                                                        {2, 7510, -355, 35, 22, 96},
-                                                       {2, 8840, -355, 35, 22, 96}};
+                                                       {2, 8840, -355, 35, 22, 96},
+                                                       {2, 9230, -1010, 40, 40, 105},
+                                                       {0, 9520, -1070, 110, 70, 96},
+                                                       {0, 9790, -500, 105, 75, 96},
+                                                       {2, 9980, -1120, 34, 30, 112},
+                                                       {2, 10830, -1100, 30, 30, 115},
+                                                       {0, 10610, -460, 130, 92, 88}};
     return buildings;
 }
 } // namespace StoryLayout

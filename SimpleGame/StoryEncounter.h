@@ -21,7 +21,10 @@ constexpr int FailedHeir = 22;
 constexpr int MemoryKing = 23;
 constexpr int WarRelay = 24;
 constexpr int RemoteAvatar = 25;
-constexpr int MaxId = RemoteAvatar;
+constexpr int Mazak = 26;
+constexpr int NameEater = 27;
+constexpr int FinalCurse = 28;
+constexpr int MaxId = FinalCurse;
 
 inline bool ShrineEncounter(int id)
 {
@@ -76,13 +79,17 @@ inline const Definition& Get(int id)
          {"실패 계승체", SpiritCatalog::Skeleton, -1, 115, false, 12},
          {"기억을 먹는 왕", SpiritCatalog::Eater, -1, 142, false, 15},
          {"전쟁의 중계기사", SpiritCatalog::Skeleton, -1, 130, false, 13},
-         {"마자크의 원격 매개체", SpiritCatalog::Saint, -1, 122, false, 12}}};
+         {"마자크의 원격 매개체", SpiritCatalog::Saint, -1, 122, false, 12},
+         {"마자크", SpiritCatalog::Forgotten, -1, 106, false, 13, 2},
+         {"이름을 삼킨 자", SpiritCatalog::Pilgrim, -1, 140, false, 12},
+         {"만인의 저주", SpiritCatalog::Eater, -1, 184, false, 17}}};
     return definitions[id >= 0 && id < int(definitions.size()) ? id : 0];
 }
 
 inline int AttackType(int id, int species)
 {
-    if (id == BellWraith || id == MirrorFaces || id == MemoryKing || id == RemoteAvatar)
+    if (id == BellWraith || id == MirrorFaces || id == MemoryKing || id == RemoteAvatar ||
+        id == NameEater || id == FinalCurse)
     {
         return 3;
     }

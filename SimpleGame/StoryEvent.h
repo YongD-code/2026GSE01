@@ -202,12 +202,28 @@ inline const std::array<Definition, World::BossRoomCount>& Rooms()
          {StoryEncounter::RemoteAvatar, 11, "C504", "중앙 관측실",
           "마자크가 매개 주령의 모습으로 나타났다. 그의 본체는 이곳에 없다.",
           "원격 매개체가 무너졌다. 마자크의 육체는 여전히 중앙에 있다.",
-          {8650, -950}}}};
+          {8650, -950}},
+         {StoryEncounter::Mazak, 12, "C603", "칠흔 중앙 의식장",
+          "마자크가 주령의 힘과 봉인술을 사용한다. 동생이 있는 의식실의 방어막을 끊어라.",
+          "마자크가 물러섰다. 이름을 삼킨 자가 숨어 있는 의식실이 열렸다.",
+          {10680, -950}},
+         {StoryEncounter::NameEater, 13, "C604", "이름의 은폐 의식실",
+          "이름과 피와 물건에 얽힌 세 매개가 기억을 가리고 있다. 연결부터 끊어라.",
+          "은폐 매개가 사라졌다. 이제 피해자들의 이름을 다시 기억할 수 있다.",
+          {10480, -990}}}};
     return rooms;
 }
 
 inline const Definition* ForEncounter(int id)
 {
+    if (id == StoryEncounter::FinalCurse)
+    {
+        // The transformed foe uses the same central chamber, not a second copy of the room.
+        static const Definition finalRoom = {StoryEncounter::FinalCurse, 12, "C607", "칠흔 중앙 의식장 · 만인의 저주",
+            "마자크가 중앙의 주력을 자기 몸에 주입했다. 세 봉인을 끊고 일곱 패턴을 견뎌라.",
+            "칠흔의 핵이 무너졌다. 동생과 라엔은 안전하다.", {10680, -950}};
+        return &finalRoom;
+    }
     for (const auto& room : Rooms())
         if (room.encounter == id)
             return &room;
