@@ -40,6 +40,10 @@ const char* CompletedStoryTitle() const
     {
         return "퀘스트 데이터 없음";
     }
+    if (chapter.step > chapter.Index("E004"))
+        return "주흔 · 이야기 완료";
+    if (chapter.step > chapter.Index("C608"))
+        return "6장 완료 · 살아 있다는 것";
     if (chapter.step > chapter.Index("C507"))
         return "5장 완료 · 일곱 번째 종";
     if (chapter.step > chapter.Index("C407"))
@@ -210,6 +214,17 @@ std::vector<std::string> JournalEntries()
                 add("구조대 · 운반, 결계, 의무 담당 집결 완료");
             if (op.opened)
                 add("중앙 통로 개방 · 귀환문으로 거점 복귀 가능");
+        }
+        if (chapter.step >= chapter.Index("C600"))
+        {
+            const auto& f = levelOne.finale;
+            add("최종 기억 세계 · 기억 고정점 " + std::to_string(CityCountBits(f.anchors)) + " / 3");
+            if (f.echoChoice)
+                add(f.echoChoice == 1 ? "마지막 메아리 · 봉인" : f.echoChoice == 2 ? "마지막 메아리 · 해방" : "마지막 메아리 · 그대로 두기");
+            if (f.remembered) add("기억 은폐 해제 완료 · 육체 복구는 별도 작업");
+            if (f.rescue == 4) add("동생과 라엔 · 안전선 구조 완료, 생존 확정");
+            if (f.coreDestroyed) add("마자크 패배 · 마지막 핵 파괴 완료");
+            if (f.family) add("가족 재회 · 벨른 귀환 완료");
         }
         if (levelOne.resolvedBosses.count(StoryEncounter::EaterBoss) &&
             !(levelOne.finishedAdvancedRemnants & 1))
@@ -671,7 +686,7 @@ void DrawMinimap()
     const auto* arena = StoryRoom::At(focus);
     const char* arenaNames[] = {
         "순례길", "감금실", "수호전당", "기도 안뜰", "수도사 내전", "성자 예배당", "봉인진", "거울 회랑",
-        "실패 계승실", "칠흔 동력실", "전쟁·배신 전당", "중앙 관측실"};
+        "실패 계승실", "칠흔 동력실", "전쟁·배신 전당", "중앙 관측실", "칠흔 중앙 의식장", "이름의 의식실"};
     r.Text(box.x + 10,
            box.y + 20,
            arena                           ? arenaNames[arena->slot]
@@ -749,6 +764,19 @@ void DrawQuestTracker()
         const auto count = CityTaskProgress(*quest);
         progress = float(count.first) / count.second;
         counter = std::to_string(count.first) + " / " + std::to_string(count.second);
+    }
+    else if (IsFinalTask(*quest))
+    {
+        const auto count = FinalTaskProgress(*quest);
+        progress = float(count.first) / count.second;
+        counter = std::to_string(count.first) + " / " + std::to_string(count.second);
+        if (quest->id == "C607" && storyArena == StoryEncounter::FinalCurse && levelOne.finale.seals == 7)
+        {
+            int patterns = 0;
+            for (int i = 0; i < 7; ++i) patterns += (finalPatternMask >> i) & 1;
+            counter = std::to_string(patterns) + " / 7";
+            progress = (std::min)(1.f, (float(patterns) + finalPatternTime / FinalPatternDuration()) / 7.f);
+        }
     }
     else if (IsOperationTask(*quest))
     {
@@ -978,6 +1006,18 @@ void HUD()
     if (chapter.choicePending || levelOne.Dead())
     {
         r.Rect(0, 0, sw, sh, Color(0, 0, 0, .76f));
+        if (FinalChoiceOpen())
+        {
+            const float w = (std::min)(640.f, sw - 40), x = (sw - w) / 2;
+            const float y = (sh - 306.f) / 2;
+            Panel(x, y, w, 306);
+            r.Text(x + 24, y + 29, "마지막 메아리 · 선택", gold, true);
+            WrappedText(x + 24, y + 57, w - 48, FinalChoiceQuestion(), ivory, 2);
+            const auto labels = FinalChoiceLabels();
+            for (int i = 0; i < 4; ++i)
+                UIButton(ShrineChoiceButton(i), labels[i]);
+            return;
+        }
         if (OperationChoiceOpen())
         {
             const float w = (std::min)(640.f, sw - 40), x = (sw - w) / 2;
@@ -1077,15 +1117,18 @@ void HUD()
         else
         {
             UIButton({x + 24, y + 62, w - 48, 44},
-                     operationDefenseActive ? "R  역류 방어 관문 재도전"
+                     (chapter.Current() && chapter.Current()->id == "C605_RESCUE") ? "R  두 사람의 호송 재도전"
+                     : operationDefenseActive ? "R  역류 방어 관문 재도전"
                      : storyArena        ? "R  전투 공간 입구에서 재도전"
                      : CityBattle()    ? "R  도시의 조사 지점에서 재도전"
                      : ShrineBattle()  ? "R  숲 사당에서 재도전"
                      : garEngaged      ? "R  가르 결투장에서 재도전"
                      : cemeteryEngaged ? "R  묘역 입구에서 재도전"
+                     : FinalCheckpointAvailable() ? "R  안전 거점에서 재시작"
                                        : "F9  저장된 여정 불러오기");
             UIButton({x + 24, y + 120, w - 48, 44},
-                     storyArena || garEngaged || cemeteryEngaged || ShrineBattle() || CityBattle()
+                     storyArena || garEngaged || cemeteryEngaged || ShrineBattle() || CityBattle() ||
+                     operationDefenseActive || FinalCheckpointAvailable()
                          ? "F9  저장된 여정 불러오기"
                          : "R  처음부터 시작");
         }

@@ -220,6 +220,7 @@
     <ClInclude Include="PrototypeCity.inl" />
     <ClInclude Include="PrototypeLab.inl" />
     <ClInclude Include="PrototypeOperation.inl" />
+    <ClInclude Include="PrototypeFinale.inl" />
     <ClInclude Include="PrototypeStoryProps.inl" />
     <ClInclude Include="stdafx.h" />
     <ClInclude Include="targetver.h" />

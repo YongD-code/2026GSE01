@@ -477,6 +477,17 @@ bool Prototype::GameUIClick(int x, int y)
     }
     if ((!chapter.choicePending && !levelOne.Dead()) || width < 480 || height < 360)
         return false;
+    if (FinalChoiceOpen())
+    {
+        const auto labels = FinalChoiceLabels();
+        for (int i = 0; i < 4; ++i)
+            if (labels[i][0] && ShrineChoiceButton(i).Contains(x, y))
+            {
+                ChooseFinal(i + 1);
+                break;
+            }
+        return true;
+    }
     if (OperationChoiceOpen())
     {
         const auto labels = OperationChoiceLabels();
@@ -546,6 +557,10 @@ bool Prototype::GameUIClick(int x, int y)
         ClearInput();
         if (choice)
             ChooseChildDialogue(i == 0);
+        else if (operationDefenseActive && i == 0)
+            RetryOperationDefense();
+        else if (chapter.Current() && chapter.Current()->id == "C605_RESCUE" && i == 0)
+            RetryFinalRescue();
         else if (CityBattle() && i == 0)
             RetryCity();
         else if (storyArena && i == 0)
@@ -556,7 +571,10 @@ bool Prototype::GameUIClick(int x, int y)
             RetryGar();
         else if (cemeteryEngaged && i == 0)
             RetryCemetery();
-        else if (i == 0 || cemeteryEngaged || garEngaged || storyArena || ShrineBattle() || CityBattle())
+        else if (FinalCheckpointAvailable() && i == 0)
+            RetryFinalJourney();
+        else if (i == 0 || cemeteryEngaged || garEngaged || storyArena || ShrineBattle() || CityBattle() ||
+                 operationDefenseActive || FinalCheckpointAvailable())
             ProgressKey(true);
         else
             Key('r', true);

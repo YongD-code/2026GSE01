@@ -483,6 +483,13 @@ void Prototype::UpdateStationaryNpcActor(StationaryNpcActor& actor, float dt, co
     {
         return;
     }
+    if (id == "raen_rescued" && levelOne.finale.rescue == 2)
+    {
+        const float facing = CharacterFacing(finalRaenWalk.facing);
+        model->Animate(state, dt, finalRaenWalk.moving ? CharacterModel::Motion::Walk : CharacterModel::Motion::Idle,
+                       finalRaenWalk.moving ? finalRaenWalk.phase / 8.f : 0.f, facing);
+        return;
+    }
     const auto at = actor.WorldPosition();
     const double distance = Distance(player, {at.x, at.y});
     const bool conversation = serviceNpc == id || (speaker == (shop     ? "잡화상"
@@ -541,6 +548,10 @@ void Prototype::StoryPerson(const StoryLayout::Site& site,
     SpriteAnimation animation;
     if (site.id == "lab_survivor" && levelOne.lab.rescue == 4)
         animation = labEscortAnimation;
+    else if (site.id == "final_sibling" && levelOne.finale.rescue == 2)
+        animation = finalSiblingWalk;
+    else if (site.id == "raen_rescued" && levelOne.finale.rescue == 2)
+        animation = finalRaenWalk;
     else if (Distance(position, player) < 160)
     {
         const double dx = player.x - position.x, dy = player.y - position.y;
@@ -550,7 +561,8 @@ void Prototype::StoryPerson(const StoryLayout::Site& site,
 
     const bool childPortrait = site.kind == StoryLayout::Kind::Child;
     const auto appearance = models.npcDirect && site.id.compare(0, 4, "gar_") != 0 &&
-                                site.id.compare(0, 4, "lab_") != 0 && site.id.compare(0, 3, "op_") != 0
+                                site.id.compare(0, 4, "lab_") != 0 && site.id.compare(0, 3, "op_") != 0 &&
+                                site.id.compare(0, 6, "final_") != 0
                                 ? models.catalog.Story(index, site.appearance)
                                 : site.appearance;
     r.Ellipse(p.x, p.y + 1, childPortrait ? 10.f : 14.f, 5, Color(0, 0, 0, .35f));
@@ -1053,12 +1065,14 @@ void Prototype::DrawEnemy(const EnemyVisual& enemy, CharacterModel::State* state
         const bool archer = enemy.boss == StoryEncounter::OrderArcher;
         const bool sealer = enemy.boss == StoryEncounter::OrderSealer;
         const bool gar = enemy.boss == StoryEncounter::Gar;
-        const CharacterModel::Parts parts = gar      ? CharacterModel::Parts{1, 5, 3, 6}
+        const bool mazak = enemy.boss == StoryEncounter::Mazak;
+        const CharacterModel::Parts parts = mazak ? CharacterModel::Parts{0, 5, 3, 2}
+                                            : gar      ? CharacterModel::Parts{1, 5, 3, 6}
                                             : sealer ? CharacterModel::Parts{0, 4, 5, 3}
                                             : archer ? CharacterModel::Parts{1, 6, 4, 1}
                                                      : CharacterModel::Parts{0, 0, 3, 6};
-        const Color tint = sealer ? Color(.95f, .83f, 1.f) : Color(.95f, .86f, .81f);
-        const auto attack = sealer ? CharacterModel::Motion::Cast : CharacterModel::Motion::Attack;
+        const Color tint = mazak ? Color(.78f, .58f, .92f) : sealer ? Color(.95f, .83f, 1.f) : Color(.95f, .86f, .81f);
+        const auto attack = sealer || mazak ? CharacterModel::Motion::Cast : CharacterModel::Motion::Attack;
         const auto motion = enemy.castPose > 0       ? attack
                             : enemy.animation.moving ? CharacterModel::Motion::Walk
                                                      : CharacterModel::Motion::Idle;

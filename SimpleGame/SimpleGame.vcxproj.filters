@@ -48,6 +48,7 @@
     <ClInclude Include="PrototypeCity.inl"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="PrototypeLab.inl"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="PrototypeOperation.inl"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="PrototypeFinale.inl"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="Chapter.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="Bestiary.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="PrototypeBestiary.inl"><Filter>헤더 파일</Filter></ClInclude>

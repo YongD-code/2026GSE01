@@ -57,6 +57,12 @@ class Prototype
         LabReturn,
         LabDeparture,
         OperationDeparture,
+        FinalRemember,
+        FinalInjury,
+        FinalTransformation,
+        FinalStrike,
+        FinalHomecoming,
+        FinalCredits,
         ArenaEntrance,
         ArenaVictory,
         ShrineEntrance,
@@ -309,6 +315,8 @@ class Prototype
                ((IsCityTask(*quest) && !CityBattle() && Distance(site->position, CityObjectivePosition(*quest)) < 1.) ||
                 (IsLabChapter(*quest) && Distance(site->position, LabObjectivePosition(*quest)) < 1.) ||
                 (IsOperationChapter(*quest) && Distance(site->position, OperationObjectivePosition(*quest)) < 1.) ||
+                ((IsFinalChapter(*quest) || IsFinalTask(*quest)) &&
+                 Distance(StoryPosition(*site), FinalObjectivePosition(*quest)) < 1.) ||
                 quest->trigger == "talk:" + site->id || quest->trigger == "inspect:" + site->id ||
                 quest->trigger == "choice:" + site->id);
     }
@@ -357,6 +365,10 @@ class Prototype
         {
             return;
         }
+        if (InteractFinal())
+        {
+            return;
+        }
         if (InteractOperation())
         {
             return;
@@ -392,7 +404,8 @@ class Prototype
         }
         if (site)
         {
-            if (storyObjective && quest && !IsCityTask(*quest) && !IsLabTask(*quest) && !IsOperationTask(*quest))
+            if (storyObjective && quest && !IsCityTask(*quest) && !IsLabTask(*quest) &&
+                !IsOperationTask(*quest) && !IsFinalTask(*quest))
             {
                 ClearInput();
                 if (quest->trigger == "choice:child")
@@ -445,6 +458,8 @@ class Prototype
 
     std::string StoryDialogue(const StoryLayout::Site& site) const
     {
+        if (const char* finalLine = FinalSiteText(site.id))
+            return finalLine;
         if (const char* operation = OperationSiteText(site.id))
             return operation;
         if (const char* lab = LabSiteText(site.id))
@@ -571,6 +586,10 @@ class Prototype
             return;
         }
         if (UpdateOperation(*quest))
+        {
+            return;
+        }
+        if (UpdateFinal(*quest))
         {
             return;
         }
@@ -752,6 +771,7 @@ class Prototype
 #include "PrototypeCity.inl"
 #include "PrototypeLab.inl"
 #include "PrototypeOperation.inl"
+#include "PrototypeFinale.inl"
 #include "PrototypeSave.inl"
 #include "PrototypeMenu.inl"
 #include "PrototypeBestiary.inl"
@@ -1240,6 +1260,11 @@ class Prototype
         }
         if (chapter.choicePending && !journal)
         {
+            if (FinalChoiceOpen())
+            {
+                if (key >= '1' && key <= '4') ChooseFinal(key - '0');
+                return;
+            }
             if (OperationChoiceOpen())
             {
                 if (key >= '1' && key <= '4') ChooseOperation(key - '0');
@@ -1369,6 +1394,11 @@ class Prototype
 
         if (key == 'r' && levelOne.Dead())
         {
+            if (chapter.Current() && chapter.Current()->id == "C605_RESCUE")
+            {
+                RetryFinalRescue();
+                return;
+            }
             if (operationDefenseActive)
             {
                 RetryOperationDefense();
@@ -1397,6 +1427,11 @@ class Prototype
             if (cemeteryEngaged)
             {
                 RetryCemetery();
+                return;
+            }
+            if (FinalCheckpointAvailable())
+            {
+                RetryFinalJourney();
                 return;
             }
             ResetStoryEvent();
@@ -1528,6 +1563,7 @@ class Prototype
     void BindCityEntrance();
     void BindResearchFacility();
     void BindOperationBase();
+    void BindFinalWorld();
     bool UpdateArena(const Chapter::Quest& quest);
     bool InteractArena();
     void EnterArena(const StoryRoom::Definition& room, bool combat);

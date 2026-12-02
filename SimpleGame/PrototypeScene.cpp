@@ -222,6 +222,7 @@ void Prototype::SynchronizeScene()
     BindCityEntrance();
     BindResearchFacility();
     BindOperationBase();
+    BindFinalWorld();
     BindStoryArenas();
 
     auto bind = [this](const std::string& id,
@@ -846,6 +847,13 @@ void Prototype::SynchronizeScene()
                 name += enemy.mirrorSecondPhase ? " · 원거리 파편" : " · 중계 참격";
             else if (enemy.boss == StoryEncounter::RemoteAvatar)
                 name += enemy.mirrorSecondPhase ? " · 연결 폭주" : " · 원격 의식";
+            else if (enemy.boss == StoryEncounter::Mazak)
+                name += enemy.mirrorSecondPhase ? " · 지배 의식" : " · 외부 봉인";
+            else if (enemy.boss == StoryEncounter::NameEater)
+                name += " · 매개 " + std::to_string(CityCountBits(levelOne.finale.nameLinks)) + "/3";
+            else if (enemy.boss == StoryEncounter::FinalCurse)
+                name += levelOne.finale.coreExposed ? " · 핵 노출" : " · 봉인 " +
+                    std::to_string(CityCountBits(levelOne.finale.seals)) + "/3";
             else if (enemy.phase == LevelOne::OrderSealWindupPhase)
             {
                 name += " · 주령 봉쇄 준비";
