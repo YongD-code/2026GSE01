@@ -221,6 +221,7 @@ void Prototype::SynchronizeScene()
     BindGarCourt();
     BindCityEntrance();
     BindResearchFacility();
+    BindOperationBase();
     BindStoryArenas();
 
     auto bind = [this](const std::string& id,
@@ -721,7 +722,7 @@ void Prototype::SynchronizeScene()
             }
         }
         if (enemy.type == SpiritCatalog::Skeleton && (enemy.phase == 1 || enemy.phase == 3) &&
-            !(enemy.boss == StoryEncounter::FailedHeir && enemy.mirrorSecondPhase))
+            !((enemy.boss == StoryEncounter::FailedHeir || enemy.boss == StoryEncounter::WarRelay) && enemy.mirrorSecondPhase))
         {
             const auto melee = levelOne.MeleeFor(enemy.type);
             const float segmentEnd = enemy.phase == 1 ? melee.windup : LevelOne::SkeletonSwingDuration;
@@ -841,6 +842,10 @@ void Prototype::SynchronizeScene()
             else if (enemy.boss == StoryEncounter::MemoryKing)
                 name += enemy.mirrorSecondPhase ? " · 동력 핵 노출" :
                     " · 봉쇄 " + std::to_string(CityCountBits(levelOne.lab.powerSeals)) + "/2";
+            else if (enemy.boss == StoryEncounter::WarRelay)
+                name += enemy.mirrorSecondPhase ? " · 원거리 파편" : " · 중계 참격";
+            else if (enemy.boss == StoryEncounter::RemoteAvatar)
+                name += enemy.mirrorSecondPhase ? " · 연결 폭주" : " · 원격 의식";
             else if (enemy.phase == LevelOne::OrderSealWindupPhase)
             {
                 name += " · 주령 봉쇄 준비";

@@ -9,6 +9,13 @@ bool Prototype::CemeteryCleared() const
 
 bool Prototype::StoryVisible(const StoryLayout::Site& site) const
 {
+    if ((site.id == "op_support_person" && (levelOne.operation.support & 1)) ||
+        (site.id == "op_gar" && levelOne.garChoice != 1) ||
+        (site.id == "op_baker" && levelOne.city.meal != 2) ||
+        (site.id == "op_survivor" && levelOne.lab.rescue != 5) ||
+        ((site.id == "op_central_return" || site.id == "op_sibling_mark") &&
+         !levelOne.operation.opened && storyScene != StoryScene::OperationDeparture))
+        return false;
     if ((site.id == "lab_victim" && levelOne.lab.rescue >= 4) ||
         (site.id == "lab_survivor" && levelOne.lab.rescue < 4) ||
         (site.id == "lab_successor" && !levelOne.lab.successor) ||
@@ -41,6 +48,7 @@ WorldPoint Prototype::StoryPosition(const StoryLayout::Site& site) const
 
 WorldPoint Prototype::StoryObjectivePosition(const Chapter::Quest& quest) const
 {
+    if (OperationNeedsEntrance(quest)) return OperationObjectivePosition(quest);
     if (LabNeedsEntrance(quest) || (storyArena == StoryEncounter::MemoryKing &&
         (quest.id == "C404" || quest.id == "C405")))
         return LabObjectivePosition(quest);
@@ -64,6 +72,8 @@ WorldPoint Prototype::StoryObjectivePosition(const Chapter::Quest& quest) const
         return CityObjectivePosition(quest);
     if (IsLabTask(quest))
         return LabObjectivePosition(quest);
+    if (IsOperationTask(quest))
+        return OperationObjectivePosition(quest);
     if (quest.id == "C205")
     {
         if (garEngaged)
@@ -134,6 +144,7 @@ WorldPoint Prototype::StoryObjectivePosition(const Chapter::Quest& quest) const
 
 std::string Prototype::StoryObjectiveText(const Chapter::Quest& quest) const
 {
+    if (OperationNeedsEntrance(quest)) return OperationObjectiveText(quest);
     if (LabNeedsEntrance(quest) || (storyArena == StoryEncounter::MemoryKing &&
         (quest.id == "C404" || quest.id == "C405")))
         return LabObjectiveText(quest);
@@ -155,6 +166,8 @@ std::string Prototype::StoryObjectiveText(const Chapter::Quest& quest) const
         return CityObjectiveText(quest);
     if (IsLabTask(quest))
         return LabObjectiveText(quest);
+    if (IsOperationTask(quest))
+        return OperationObjectiveText(quest);
     if (quest.id == "C205")
         return garEngaged ? "가르 체력을 10%까지 낮추기" : "결투장 입구에서 F로 진입하기";
     if (quest.id == "C207")
@@ -1064,6 +1077,8 @@ void Prototype::ResetStoryEvent()
 {
     cityEchoAnchor = -1;
     labDefenseTime = 0;
+    operationDefenseActive = false;
+    operationPulseTime = 0;
     labEscortAnimation = {};
     storyScene = StoryScene::None;
     storySceneTime = 0;
@@ -1203,6 +1218,7 @@ void Prototype::UpdateStoryScene(float dt)
                            : storyScene == StoryScene::LabDeath       ? 7.f
                            : storyScene == StoryScene::LabReturn      ? 10.f
                            : storyScene == StoryScene::LabDeparture   ? 7.f
+                           : storyScene == StoryScene::OperationDeparture ? 10.f
                                                                       : 6.f;
     WorldPoint focus = cemeteryBossPosition;
     if (storyScene == StoryScene::RoomVictory && storySceneTime >= 2.8f)
@@ -1236,6 +1252,8 @@ void Prototype::UpdateStoryScene(float dt)
         focus = storySceneTime < 2.5f ? StoryLayout::LabCore : player;
     else if (storyScene == StoryScene::LabDeparture)
         focus = storySceneTime < 4.f ? StoryLayout::LabSuccessor : StoryLayout::LabEntry;
+    else if (storyScene == StoryScene::OperationDeparture)
+        focus = storySceneTime < 4.f ? StoryLayout::OperationFinalGate : StoryLayout::OperationSiblingMark;
     else if (storyScene == StoryScene::ArenaEntrance || storyScene == StoryScene::ArenaVictory)
     {
         focus = arenaFocus;
@@ -1381,6 +1399,12 @@ void Prototype::FinishStoryScene()
         player = spirit = camera = StoryLayout::CityFacility;
         LabAdvance("4장 완료 · 계승자", "성흔회 전령의 편지가 도착했다. 칠흔 도면을 해독하고 동생을 구출하는 작전을 준비할 때다.");
     }
+    else if (finished == StoryScene::OperationDeparture && quest && quest->id == "C507" && levelOne.operation.assembly == 7)
+    {
+        levelOne.operation.opened = 1;
+        player = spirit = camera = StoryLayout::OperationCentral;
+        OperationAdvance("5장 완료 · 일곱 번째 종", "일곱 종의 울림이 하나가 되었다. 중앙에 남겨진 둘만의 표시가 동생이 아직 살아 있음을 말해 준다.");
+    }
     else if (finished == StoryScene::ArenaEntrance || finished == StoryScene::ShrineEntrance)
     {
         levelOne.invulnerability = .5f;
@@ -1441,6 +1465,9 @@ void Prototype::DrawStorySceneOverlay()
         {
             title = room->name;
             caption = storyScene == StoryScene::ArenaEntrance ? room->entrance : room->victory;
+            if (room->encounter == StoryEncounter::RemoteAvatar && storyScene == StoryScene::ArenaEntrance)
+                caption = storySceneTime < 2.f ? "매개 주령을 통해 마자크의 목소리가 들린다. 그의 몸은 중앙에 있다."
+                                               : "마자크: 그 아이가 받아들이는 주력을 봤어. 실험이 어디까지 갈지 궁금하지 않나?";
         }
     }
     else if (storyScene == StoryScene::ShrineEntrance)
@@ -1530,6 +1557,13 @@ void Prototype::DrawStorySceneOverlay()
         caption = storySceneTime < 3.5f ? "새 전승자는 주인공을 닮은 작은 습관을 보이지만, 다른 삶을 시작한다."
                                          : "라엔은 옛 노래를 잊었다. 전령의 편지가 도착한다. 이제 구조 작전을 준비할 때다.";
     }
+    else if (storyScene == StoryScene::OperationDeparture)
+    {
+        title = "일곱 번째 종 · 중앙으로";
+        caption = storySceneTime < 3.5f ? "세 중계의 울림이 멎고 일곱 종의 소리가 하나로 모인다."
+                  : storySceneTime < 6.8f ? "기억의 핵과 검은 성유물의 기록이 맞물리며 중앙 통로가 열린다."
+                                         : "중앙에서 희미한 두 줄의 표시가 남는다. 동생은 아직 자신을 잃지 않았다.";
+    }
     else
     {
         title = "자연적으로 생긴 흔적이 아니다";
@@ -1553,7 +1587,9 @@ void Prototype::BindStoryArenas()
                                      Color(.68f, .52f, .25f),
                                      Color(.36f, .67f, .76f),
                                      Color(.48f, .56f, .48f),
-                                     Color(.69f, .38f, .55f)};
+                                     Color(.69f, .38f, .55f),
+                                     Color(.60f, .29f, .23f),
+                                     Color(.48f, .39f, .67f)};
     const auto* current = chapter.Current();
     const auto* occupied = StoryRoom::At(player);
     for (const auto& room : StoryRoom::Rooms())
@@ -2138,6 +2174,68 @@ void Prototype::BindCityEntrance()
                                  -1,
                                  &static_cast<const ModelActor&>(node).modelState))
                 spiritSheets[kind].Draw(r, feet, 76, idle, Color(.85f, 1.f, .95f), width, height);
+        };
+    }
+}
+
+void Prototype::BindOperationBase()
+{
+    if (chapter.step < chapter.Index("C500")) return;
+    const WorldObject zones[] = {{0, 7500, -1130, 1400, 800, 0}, {0, 9200, -900, 450, 470, 0}};
+    for (int i = 0; i < 2; ++i)
+    {
+        const auto b = zones[i];
+        const auto center = Screen(b.x + b.w * .5, b.y + b.d * .5);
+        if (center.x < -1000 || center.x > width + 1000 || center.y < -750 || center.y > height + 750)
+            continue;
+        const std::string key = "operation-floor-v1:" + std::to_string(i);
+        scene.Ensure("operation", "world");
+        auto& floor = scene.Ensure(key, "operation");
+        floor.layer = ActorLayer::Terrain;
+        floor.depthOffset = 1.e13;
+        floor.draw = [this, b, key, i](const Actor&)
+        {
+            const Point origin = Screen(b.x, b.y);
+            if (r.BeginCachedMesh(key, origin))
+            {
+                Ground(b.x, b.y, b.w, b.d, i == 0 ? Color(.18f, .20f, .23f) : Color(.12f, .11f, .20f));
+                for (double y = b.y + 4; y + 55 < b.y + b.d; y += 58)
+                    for (double x = b.x + 4; x + 55 < b.x + b.w; x += 58)
+                        Ground(x, y, 54, 54, i == 0 ? Color(.30f, .33f, .34f) : Color(.22f, .20f, .32f));
+                const Color border(.64f, .47f, .32f);
+                const WorldPoint corners[] = {{b.x, b.y}, {b.x + b.w, b.y}, {b.x + b.w, b.y + b.d}, {b.x, b.y + b.d}};
+                for (int j = 0; j < 4; ++j)
+                    r.Line(Screen(corners[j].x, corners[j].y, 1),
+                           Screen(corners[(j + 1) % 4].x, corners[(j + 1) % 4].y, 1), 3, border);
+                r.EndCachedMesh();
+            }
+            r.DrawCachedMesh(key, origin);
+        };
+    }
+    if (operationDefenseActive && Distance(camera, StoryLayout::OperationDefense) < 900.)
+    {
+        scene.Ensure("operation", "world");
+        auto& pulse = scene.Ensure("operation/defense-pulse", "operation");
+        pulse.layer = ActorLayer::Atmosphere;
+        pulse.draw = [this](const Actor&)
+        {
+            const auto at = StoryLayout::OperationDefense;
+            const bool outer = levelOne.operation.defended % 2 == 0;
+            const float phase = operationPulseTime / OperationPulseDuration;
+            const Color safe(.26f, .94f, .65f, .9f), danger(.96f, .31f, .32f, .65f);
+            auto ring = [&](double radius, Color color, float thickness)
+            {
+                for (int i = 0; i < 32; ++i)
+                {
+                    const double a = i * 6.2831853 / 32, b = (i + 1) * 6.2831853 / 32;
+                    r.Line(Screen(at.x + std::cos(a) * radius, at.y + std::sin(a) * radius, 3),
+                           Screen(at.x + std::cos(b) * radius, at.y + std::sin(b) * radius, 3), thickness, color);
+                }
+            };
+            ring(145, danger, 2);
+            ring(outer ? 55 : 45, safe, 4);
+            if (outer) ring(112, safe, 4);
+            ring(outer ? 48 * phase : 145 - 95 * phase, danger, 3 + phase * 4);
         };
     }
 }

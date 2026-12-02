@@ -164,7 +164,12 @@ void Prototype::StoryProp(const StoryLayout::Site& site, WorldPoint at)
         (site.id == "lab_separator" && levelOne.lab.rescue >= 3) ||
         (site.id == "lab_power_a" && (levelOne.lab.powerSeals & 1)) ||
         (site.id == "lab_power_b" && (levelOne.lab.powerSeals & 2)) ||
-        (site.id == "lab_evacuation" && levelOne.lab.evacuated);
+        (site.id == "lab_evacuation" && levelOne.lab.evacuated) ||
+        (site.id == "op_pipe_a" && levelOne.operation.separated >= 1) ||
+        (site.id == "op_pipe_b" && levelOne.operation.separated >= 2) ||
+        (site.id == "op_separate" && levelOne.operation.separated >= 3) ||
+        (site.id == "op_support_relay" && (levelOne.operation.support & 2)) ||
+        (site.id == "op_final_gate" && levelOne.operation.opened);
     const std::string key = cachePrefix + site.id +
                             (StoryCharacterModel(site.id) ? ":workstation" : "") +
                             (collected ? ":collected" : ":present");
@@ -307,7 +312,8 @@ void Prototype::StoryProp(const StoryLayout::Site& site, WorldPoint at)
                 box(-27, -8, 20, 16, 8, timber);
         }
         else if (site.id == "lab_pipe_a" || site.id == "lab_pipe_b" ||
-                 site.id == "lab_power_a" || site.id == "lab_power_b")
+                 site.id == "lab_power_a" || site.id == "lab_power_b" ||
+                 site.id == "op_pipe_a" || site.id == "op_pipe_b" || site.id == "op_support_relay")
         {
             box(-24, -24, 48, 48, 9, metal);
             box(-14, -14, 28, 28, 52, Color(.36f, .40f, .45f));
@@ -320,7 +326,7 @@ void Prototype::StoryProp(const StoryLayout::Site& site, WorldPoint at)
             const auto head = p(0, 0, 56);
             r.Ellipse(head.x, head.y, 11, 5, signal);
         }
-        else if (site.id == "lab_separator" || site.id == "lab_access")
+        else if (site.id == "lab_separator" || site.id == "lab_access" || site.id == "op_separate")
         {
             box(-24, -20, 48, 40, 10, metal);
             box(-17, -12, 34, 24, 38, stone);
@@ -353,7 +359,7 @@ void Prototype::StoryProp(const StoryLayout::Site& site, WorldPoint at)
             const auto gleam = p(0, 0, 31 * scale);
             r.Ellipse(gleam.x, gleam.y, 5 * scale, 5 * scale, Color(1.f, .90f, .91f));
         }
-        else if (site.id == "lab_evacuation")
+        else if (site.id == "lab_evacuation" || site.id == "op_defense")
         {
             const Color signal = collected ? Color(.65f, .93f, .45f) : Color(.39f, .78f, .86f);
             for (int i = 0; i < 24; ++i)
@@ -362,14 +368,23 @@ void Prototype::StoryProp(const StoryLayout::Site& site, WorldPoint at)
                 r.Line(p(std::cos(a) * 72, std::sin(a) * 72, 2), p(std::cos(b) * 72, std::sin(b) * 72, 2), 3, signal);
             }
         }
-        else if (site.id == "lab_exit")
+        else if (site.id == "lab_exit" || site.id == "op_exit" || site.id == "op_gate" ||
+                 site.id == "op_final_gate" || site.id == "op_central_return")
         {
             for (int side = -1; side <= 1; side += 2)
                 box(side * 46 - 8, -12, 16, 24, 84, metal);
             line(-58, 0, 87, 58, 0, 87, 8, stone);
             line(-39, 0, 75, 39, 0, 75, 3, Color(.46f, .83f, .72f));
         }
-        else if (site.kind == StoryLayout::Kind::Evidence && site.id.compare(0, 4, "lab_") == 0)
+        else if (site.id == "op_sibling_mark")
+        {
+            box(-30, -12, 60, 24, 36, stone);
+            line(-18, -13, 14, -5, -13, 29, 3, paper);
+            line(-5, -13, 29, 9, -13, 14, 3, paper);
+            line(14, -13, 13, 23, -13, 25, 3, paper);
+        }
+        else if (site.kind == StoryLayout::Kind::Evidence &&
+                 (site.id.compare(0, 4, "lab_") == 0 || site.id.compare(0, 3, "op_") == 0))
         {
             box(-28, -20, 56, 40, 25, metal);
             r.Quad(p(-19, -13, 26), p(19, -13, 26), p(19, 13, 26), p(-19, 13, 26), paper);

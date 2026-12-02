@@ -423,7 +423,7 @@ bool Prototype::StoryPersonVisible(const StoryLayout::Site& site, WorldPoint pos
 {
     if (site.kind == StoryLayout::Kind::Spirit)
         return StoryVisible(site) && CharacterInView(position, StoryLayout::PersonHeight(site));
-    return site.kind != StoryLayout::Kind::Evidence && StoryLayout::Visible(site, chapter) &&
+    return site.kind != StoryLayout::Kind::Evidence && StoryVisible(site) &&
            site.spriteIndex >= 0 && site.spriteIndex < StoryLayout::NpcCount &&
            ((site.id == "smith" && smithModel.Ready()) ||
             (site.id == "merchant" && merchantModel.Ready()) ||
@@ -550,7 +550,7 @@ void Prototype::StoryPerson(const StoryLayout::Site& site,
 
     const bool childPortrait = site.kind == StoryLayout::Kind::Child;
     const auto appearance = models.npcDirect && site.id.compare(0, 4, "gar_") != 0 &&
-                                site.id.compare(0, 4, "lab_") != 0
+                                site.id.compare(0, 4, "lab_") != 0 && site.id.compare(0, 3, "op_") != 0
                                 ? models.catalog.Story(index, site.appearance)
                                 : site.appearance;
     r.Ellipse(p.x, p.y + 1, childPortrait ? 10.f : 14.f, 5, Color(0, 0, 0, .35f));

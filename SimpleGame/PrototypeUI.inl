@@ -40,6 +40,8 @@ const char* CompletedStoryTitle() const
     {
         return "퀘스트 데이터 없음";
     }
+    if (chapter.step > chapter.Index("C507"))
+        return "5장 완료 · 일곱 번째 종";
     if (chapter.step > chapter.Index("C407"))
         return "4장 완료 · 계승자";
     if (chapter.step > chapter.Index("C307"))
@@ -193,6 +195,22 @@ std::vector<std::string> JournalEntries()
             add("칠흔 도면 · 최종 의식장 이송 경로 확보");
         if (levelOne.lab.returned)
             add("귀환 결과 · 주인공 생존, 라엔의 옛 기억 일부 소모, 새 전승자 탄생");
+        if (chapter.step >= chapter.Index("C500"))
+        {
+            const auto& op = levelOne.operation;
+            const int relays = (levelOne.resolvedBosses.count(StoryEncounter::WarRelay) != 0) +
+                               (op.separated == 3) + (op.defended == 3);
+            add("칠흔 작전 · 중계 차단 " + std::to_string(relays) + " / 3");
+            add("선택 지원 · " + std::to_string(CityCountBits(op.support)) + " / 2 (필수 아님)");
+            if (op.evidence == 3)
+                add("실험 기록 · 동생의 수용 체질 및 이름 은폐 의식 확인");
+            if (op.response)
+                add("마자크에 대한 응답 · " + std::to_string(op.response));
+            if (op.assembly == 7)
+                add("구조대 · 운반, 결계, 의무 담당 집결 완료");
+            if (op.opened)
+                add("중앙 통로 개방 · 귀환문으로 거점 복귀 가능");
+        }
         if (levelOne.resolvedBosses.count(StoryEncounter::EaterBoss) &&
             !(levelOne.finishedAdvancedRemnants & 1))
             add("고급 잔영 · 울음 먹는 자 / 공동묘지 묘역 내부");
@@ -582,7 +600,12 @@ void DrawMinimap()
         const Point p = project(StoryPosition(site));
         if (inside(p) && StoryVisible(site))
         {
-            r.Ellipse(p.x, p.y, 2, 2, Color(.56f, .69f, .76f));
+            const auto* quest = chapter.Current();
+            const bool optionalSupport = quest && quest->id == "C503_SUPPORT" &&
+                ((site.id == "op_support_person" && !(levelOne.operation.support & 1)) ||
+                 (site.id == "op_support_relay" && !(levelOne.operation.support & 2)));
+            r.Ellipse(p.x, p.y, optionalSupport ? 3.f : 2.f, optionalSupport ? 3.f : 2.f,
+                      optionalSupport ? Color(.92f, .66f, .27f) : Color(.56f, .69f, .76f));
         }
     }
     for (const auto& enemy : levelOne.enemies)
@@ -648,7 +671,7 @@ void DrawMinimap()
     const auto* arena = StoryRoom::At(focus);
     const char* arenaNames[] = {
         "순례길", "감금실", "수호전당", "기도 안뜰", "수도사 내전", "성자 예배당", "봉인진", "거울 회랑",
-        "실패 계승실", "칠흔 동력실"};
+        "실패 계승실", "칠흔 동력실", "전쟁·배신 전당", "중앙 관측실"};
     r.Text(box.x + 10,
            box.y + 20,
            arena                           ? arenaNames[arena->slot]
@@ -726,6 +749,14 @@ void DrawQuestTracker()
         const auto count = CityTaskProgress(*quest);
         progress = float(count.first) / count.second;
         counter = std::to_string(count.first) + " / " + std::to_string(count.second);
+    }
+    else if (IsOperationTask(*quest))
+    {
+        const auto count = OperationTaskProgress(*quest);
+        progress = float(count.first) / count.second;
+        counter = std::to_string(count.first) + " / " + std::to_string(count.second);
+        if (quest->id == "C503_DEFEND" && operationDefenseActive)
+            progress = (float(count.first) + operationPulseTime / OperationPulseDuration) / count.second;
     }
     else if (IsLabTask(*quest))
     {
@@ -947,6 +978,18 @@ void HUD()
     if (chapter.choicePending || levelOne.Dead())
     {
         r.Rect(0, 0, sw, sh, Color(0, 0, 0, .76f));
+        if (OperationChoiceOpen())
+        {
+            const float w = (std::min)(640.f, sw - 40), x = (sw - w) / 2;
+            const float y = (sh - 306.f) / 2;
+            Panel(x, y, w, 306);
+            r.Text(x + 24, y + 29, "일곱 번째 종 · 선택", gold, true);
+            WrappedText(x + 24, y + 57, w - 48, OperationChoiceQuestion(), ivory, 2);
+            const auto labels = OperationChoiceLabels();
+            for (int i = 0; i < 4; ++i)
+                if (labels[i][0]) UIButton(ShrineChoiceButton(i), labels[i]);
+            return;
+        }
         if (LabChoiceOpen())
         {
             const float w = (std::min)(640.f, sw - 40), x = (sw - w) / 2;
@@ -1034,7 +1077,8 @@ void HUD()
         else
         {
             UIButton({x + 24, y + 62, w - 48, 44},
-                     storyArena        ? "R  전투 공간 입구에서 재도전"
+                     operationDefenseActive ? "R  역류 방어 관문 재도전"
+                     : storyArena        ? "R  전투 공간 입구에서 재도전"
                      : CityBattle()    ? "R  도시의 조사 지점에서 재도전"
                      : ShrineBattle()  ? "R  숲 사당에서 재도전"
                      : garEngaged      ? "R  가르 결투장에서 재도전"

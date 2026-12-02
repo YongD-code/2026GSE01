@@ -248,6 +248,7 @@ void Prototype::UpdateSimulation(float dt, bool sprint)
             return;
         }
         UpdateLabDefense(dt);
+        UpdateOperationDefense(dt);
         if (ControlsActive())
         {
             if (attackHeld && bufferedCommand.action < 0)
