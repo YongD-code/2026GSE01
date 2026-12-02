@@ -14,6 +14,9 @@ struct MonitoringSnapshot
         WorldPoint position;
     };
     std::vector<CityActor> cityActors;
+    std::array<const StoryLayout::Site*, StoryLayout::NpcCount> activeStory{};
+    std::array<WorldPoint, StoryLayout::NpcCount> storyPositions{};
+    std::array<bool, StoryLayout::NpcCount> storyObjectives{};
     Population population;
     Chapter chapter;
     std::vector<LevelOne::Enemy> enemies;
@@ -66,9 +69,22 @@ void PublishMonitoring()
     snapshot.timestamp = Monitoring::Timestamp();
     snapshot.nearby = snapshot.inWorld ? NearbyStory() : nullptr;
     for (const auto& site : StoryLayout::Sites())
-        if (site.kind != StoryLayout::Kind::Evidence &&
-            (site.id.compare(0, 5, "city_") == 0 || site.id.compare(0, 4, "lab_") == 0 || site.id.compare(0, 3, "op_") == 0))
-            snapshot.cityActors.push_back({&site, snapshot.inWorld && StoryVisible(site), IsStoryObjective(&site), StoryPosition(site)});
+    {
+        if (site.kind == StoryLayout::Kind::Evidence) continue;
+        const bool special = site.id.compare(0, 5, "city_") == 0 || site.id.compare(0, 4, "lab_") == 0 ||
+            site.id.compare(0, 3, "op_") == 0 || (site.id.compare(0, 6, "final_") == 0 && site.id != "final_sibling");
+        const bool active = snapshot.inWorld && StoryVisible(site);
+        if (special)
+            snapshot.cityActors.push_back({&site, active, IsStoryObjective(&site), StoryPosition(site)});
+        else if (active && site.spriteIndex >= 0 && site.spriteIndex < StoryLayout::NpcCount &&
+                 !snapshot.activeStory[site.spriteIndex])
+        {
+            const int i = site.spriteIndex;
+            snapshot.activeStory[i] = &site;
+            snapshot.storyPositions[i] = StoryPosition(site);
+            snapshot.storyObjectives[i] = IsStoryObjective(&site);
+        }
+    }
     if (snapshot.inWorld && !snapshot.nearby && snapshot.controlsActive)
     {
         if (const auto* resident = NearbyResident())
@@ -98,16 +114,16 @@ static std::string SerializeMonitoring(const MonitoringSnapshot& snapshot,
     const auto& speaker = snapshot.speaker;
     const auto& player = snapshot.player;
     const auto* nearby = snapshot.nearby;
-    constexpr int RegionCount = World::VillageCount + 7;
+    constexpr int RegionCount = World::VillageCount + 8;
     std::array<const char*, RegionCount> regionIds, regionNames;
     for (int village = 0; village < World::VillageCount; ++village)
     {
         regionIds[village] = World::VillageId(village);
         regionNames[village] = World::VillageName(village);
     }
-    const char* areaIds[] = {"outskirts", "ruins", "chapel", "wilderness", "dead_city", "research_lab", "seven_mark_operation"};
-    const char* areaNames[] = {"마을 외곽·묘역", "폐허·감금 시설", "예배당", "야외 탐험 구역", "죽은 자의 도시", "지하 연구시설", "칠흔 작전 거점"};
-    for (int area = 0; area < 7; ++area)
+    const char* areaIds[] = {"outskirts", "ruins", "chapel", "wilderness", "dead_city", "research_lab", "seven_mark_operation", "final_memory"};
+    const char* areaNames[] = {"마을 외곽·묘역", "폐허·감금 시설", "예배당", "야외 탐험 구역", "죽은 자의 도시", "지하 연구시설", "칠흔 작전 거점", "최종 기억 세계"};
+    for (int area = 0; area < 8; ++area)
     {
         regionIds[World::VillageCount + area] = areaIds[area];
         regionNames[World::VillageCount + area] = areaNames[area];
@@ -116,6 +132,7 @@ static std::string SerializeMonitoring(const MonitoringSnapshot& snapshot,
     {
         if (World::CityReserved(p)) return World::VillageCount + 4;
         if (World::LabReserved(p)) return World::VillageCount + 5;
+        if (World::FinalReserved(p)) return World::VillageCount + 7;
         if (World::OperationReserved(p)) return World::VillageCount + 6;
         if (const auto* room = StoryRoom::At(p))
         {
@@ -124,6 +141,8 @@ static std::string SerializeMonitoring(const MonitoringSnapshot& snapshot,
                 return World::VillageCount + 5;
             if (room->encounter == StoryEncounter::WarRelay || room->encounter == StoryEncounter::RemoteAvatar)
                 return World::VillageCount + 6;
+            if (room->encounter == StoryEncounter::Mazak || room->encounter == StoryEncounter::NameEater)
+                return World::VillageCount + 7;
         }
         const int village = World::VillageAt(p);
         if (village >= 0)
@@ -196,12 +215,14 @@ static std::string SerializeMonitoring(const MonitoringSnapshot& snapshot,
     monsters.imbue(std::locale::classic());
     for (int index = 0; index < StoryLayout::NpcCount; ++index)
     {
-        const StoryLayout::Site* active = nullptr;
+        const StoryLayout::Site* active = snapshot.activeStory[index];
+        const WorldPoint activePosition = snapshot.storyPositions[index];
         const StoryLayout::Site* first = nullptr;
         for (const auto& site : StoryLayout::Sites())
         {
             if (site.kind == StoryLayout::Kind::Evidence || site.spriteIndex != index ||
-                site.id.compare(0, 5, "city_") == 0 || site.id.compare(0, 4, "lab_") == 0 || site.id.compare(0, 3, "op_") == 0)
+                site.id.compare(0, 5, "city_") == 0 || site.id.compare(0, 4, "lab_") == 0 || site.id.compare(0, 3, "op_") == 0 ||
+                site.id.compare(0, 6, "final_") == 0)
             {
                 continue;
             }
@@ -209,19 +230,13 @@ static std::string SerializeMonitoring(const MonitoringSnapshot& snapshot,
             {
                 first = &site;
             }
-            if (inWorld && StoryLayout::Visible(site, chapter))
-            {
-                active = &site;
-                break;
-            }
+            if (first) break;
         }
         if (index)
         {
             npcs << ',';
         }
-        const bool objective =
-            active && quest &&
-            (quest->trigger == "talk:" + active->id || quest->trigger == "choice:" + active->id);
+        const bool objective = active && snapshot.storyObjectives[index];
         const bool speaking = active && dialoguePending && speaker == active->name;
         const char* status = !inWorld                                                ? "waiting"
                              : speaking                                              ? "talking"
@@ -241,12 +256,12 @@ static std::string SerializeMonitoring(const MonitoringSnapshot& snapshot,
              << ",\"interactable\":"
              << (active && active == nearby && !controlling && snapshot.controlsActive ? "true" : "false")
              << ",\"site_id\":" << (active ? Monitoring::Quote(active->id) : "null")
-             << ",\"position\":" << (active ? position(active->position) : "null") << ",\"region\":"
-             << (active ? Monitoring::Quote(regionIds[regionOf(active->position)]) : "null") << '}';
+             << ",\"position\":" << (active ? position(activePosition) : "null") << ",\"region\":"
+             << (active ? Monitoring::Quote(regionIds[regionOf(activePosition)]) : "null") << '}';
         if (active)
         {
             ++activeNpc;
-            ++regionNpc[regionOf(active->position)];
+            ++regionNpc[regionOf(activePosition)];
         }
     }
     for (const auto& entry : snapshot.cityActors)
