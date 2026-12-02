@@ -53,6 +53,21 @@ inline constexpr WorldPoint LabEvacuation = {6930, -1380};
 inline constexpr WorldPoint LabCore = {6930, -1600};
 inline constexpr WorldPoint LabReturnRaen = {6590, -900};
 inline constexpr WorldPoint LabSuccessor = {6560, -805};
+inline constexpr WorldPoint OperationGate = {2630, -1160};
+inline constexpr WorldPoint OperationEntry = {7590, -420};
+inline constexpr std::array<WorldPoint, 3> OperationReports = {{{7720, -430}, {7890, -430}, {8070, -430}}};
+inline constexpr std::array<WorldPoint, 2> OperationClinic = {{{8200, -470}, {8370, -470}}};
+inline constexpr std::array<WorldPoint, 3> OperationDiagram = {{{8200, -650}, {8370, -650}, {8540, -650}}};
+inline constexpr std::array<WorldPoint, 3> OperationPipes = {{{7980, -850}, {8150, -850}, {8080, -1010}}};
+inline constexpr WorldPoint OperationDefense = {8380, -930};
+inline constexpr std::array<WorldPoint, 2> OperationSupport = {{{7750, -1030}, {7900, -1030}}};
+inline constexpr WorldPoint OperationSupportReport = {8110, -610};
+inline constexpr std::array<WorldPoint, 2> OperationEvidence = {{{8690, -770}, {8790, -680}}};
+inline constexpr WorldPoint OperationResponse = {8790, -500};
+inline constexpr std::array<WorldPoint, 3> OperationAssembly = {{{7750, -620}, {7930, -620}, {8100, -700}}};
+inline constexpr WorldPoint OperationFinalGate = {8820, -1020};
+inline constexpr WorldPoint OperationCentral = {9390, -510};
+inline constexpr WorldPoint OperationSiblingMark = {9390, -775};
 constexpr double SaintSealInteractRange = 55;
 
 struct OrderGuard
@@ -252,7 +267,36 @@ inline const std::vector<Site>& Sites()
         {"lab_core", "드러난 동력 핵", Kind::Evidence, LabCore, "C405", "C406"},
         {"raen_return", "라엔", Kind::Adult, LabReturnRaen, "C406", ""},
         {"lab_successor", "새 전승자", Kind::Adult, LabSuccessor, "C407", "", 4,
-         {{{1, 3, 1, 2}}, 1.04f}}};
+         {{{1, 3, 1, 2}}, 1.04f}},
+        {"op_gate", "성흔회 작전 거점 통로", Kind::Evidence, OperationGate, "C500", ""},
+        {"op_exit", "도시행 귀환문", Kind::Evidence, OperationEntry, "C500", ""},
+        {"op_messenger", "성흔회 전령", Kind::Adult, OperationReports[0], "C500", "", 4, {{{0, 3, 2, 1}}, .98f}},
+        {"op_letters", "마을의 편지", Kind::Evidence, OperationReports[1], "C500", ""},
+        {"op_anomaly", "겹쳐진 거리의 흔적", Kind::Evidence, OperationReports[2], "C500", ""},
+        {"op_medic", "임시 진료소 의무관", Kind::Adult, OperationClinic[0], "C501", "", 1, {{{1, 2, 0, 2}}, .98f}},
+        {"op_clinic_record", "변이 피해자 구조 기록", Kind::Evidence, OperationClinic[1], "C501", ""},
+        {"op_diagram_a", "칠흔 도면 · 전쟁과 배신", Kind::Evidence, OperationDiagram[0], "C502", ""},
+        {"op_diagram_b", "칠흔 도면 · 기아와 질병", Kind::Evidence, OperationDiagram[1], "C502", ""},
+        {"op_diagram_c", "칠흔 도면 · 신앙 사랑 죽음", Kind::Evidence, OperationDiagram[2], "C502", ""},
+        {"op_pipe_a", "기아 주입 매개관", Kind::Evidence, OperationPipes[0], "C503_SEVER", ""},
+        {"op_pipe_b", "질병 주입 매개관", Kind::Evidence, OperationPipes[1], "C503_SEVER", ""},
+        {"op_separate", "주입 분리기", Kind::Evidence, OperationPipes[2], "C503_SEVER", ""},
+        {"op_defense", "역류 방어 결계", Kind::Evidence, OperationDefense, "C503_DEFEND", ""},
+        {"op_support_person", "고립된 주민", Kind::Adult, OperationSupport[0], "C503_SUPPORT", "C504", 1, {{{1, 4, 2, 0}}, .95f}},
+        {"op_support_relay", "잔류 주력 장치", Kind::Evidence, OperationSupport[1], "C503_SUPPORT", ""},
+        {"op_support_report", "작전 지원 기록", Kind::Evidence, OperationSupportReport, "C503_SUPPORT", ""},
+        {"op_evidence_a", "실험 기록 · 수용 체질", Kind::Evidence, OperationEvidence[0], "C505", ""},
+        {"op_evidence_b", "실험 기록 · 이름의 의식", Kind::Evidence, OperationEvidence[1], "C505", ""},
+        {"op_response", "마자크의 잔류 통신", Kind::Evidence, OperationResponse, "C505", ""},
+        {"op_transport", "구조대 운반 담당", Kind::Adult, OperationAssembly[0], "C506", "", 4, {{{2, 2, 1, 0}}, 1.04f}},
+        {"op_ward", "구조대 결계 담당", Kind::Adult, OperationAssembly[1], "C506", "", 6, {{{0, 3, 0, 2}}, 1.f}},
+        {"op_aid", "구조대 의무 담당", Kind::Adult, OperationAssembly[2], "C506", "", 1, {{{1, 2, 0, 2}}, .98f}},
+        {"op_gar", "성흔기사 가르", Kind::Adult, {7640, -730}, "C506", "", 4, {{{0, 2, 4, 1}}, 1.08f}},
+        {"op_baker", "빵 굽는 주령", Kind::Spirit, {7920, -740}, "C506", "", -1, {}, SpiritCatalog::Forgotten},
+        {"op_survivor", "구출된 피해자", Kind::Adult, {8200, -785}, "C506", "", 1, {{{0, 4, 2, 0}}, .95f}},
+        {"op_final_gate", "중앙 통로 개방 장치", Kind::Evidence, OperationFinalGate, "C507", ""},
+        {"op_central_return", "작전 거점 귀환문", Kind::Evidence, OperationCentral, "C507", ""},
+        {"op_sibling_mark", "둘만의 길 표시", Kind::Evidence, OperationSiblingMark, "C507", ""}};
     return sites;
 }
 
@@ -304,7 +348,13 @@ inline const std::vector<WorldObject>& Buildings()
                                                        {2, 7350, -1080, 30, 36, 102},
                                                        {2, 6100, -361, 30, 24, 100},
                                                        {2, 7350, -361, 30, 24, 100},
-                                                       {2, 6600, -1100, 32, 35, 108}};
+                                                       {2, 6600, -1100, 32, 35, 108},
+                                                       {0, 8140, -385, 130, 50, 88},
+                                                       {0, 8320, -385, 130, 50, 88},
+                                                       {2, 7510, -1080, 35, 28, 102},
+                                                       {2, 8840, -1090, 35, 28, 102},
+                                                       {2, 7510, -355, 35, 22, 96},
+                                                       {2, 8840, -355, 35, 22, 96}};
     return buildings;
 }
 } // namespace StoryLayout

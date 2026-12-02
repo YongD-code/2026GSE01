@@ -58,7 +58,7 @@ class World
     {
         return (p.x >= 1740 - margin && p.x <= 2680 + margin && p.y >= 100 - margin &&
                 p.y <= 480 + margin) ||
-               CityReserved(p, margin) || LabReserved(p, margin);
+               CityReserved(p, margin) || LabReserved(p, margin) || OperationReserved(p, margin);
     }
 
     static bool CityReserved(WorldPoint p, double margin = 0)
@@ -73,7 +73,15 @@ class World
                p.y >= -1130 - margin && p.y <= -330 + margin;
     }
 
-    static constexpr int BossRoomCount = 10;
+    static bool OperationReserved(WorldPoint p, double margin = 0)
+    {
+        return (p.x >= 7500 - margin && p.x <= 8900 + margin &&
+                p.y >= -1130 - margin && p.y <= -330 + margin) ||
+               (p.x >= 9200 - margin && p.x <= 9650 + margin &&
+                p.y >= -900 - margin && p.y <= -430 + margin);
+    }
+
+    static constexpr int BossRoomCount = 12;
 
     static WorldObject BossRoomBounds(int index)
     {
@@ -355,6 +363,8 @@ class World
         }
         if (LabReserved(p))
             return "지하 연구시설";
+        if (OperationReserved(p))
+            return "칠흔 작전 거점";
         const int village = VillageAt(p);
         if (village >= 0)
             return VillageName(village);
