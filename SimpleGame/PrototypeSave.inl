@@ -187,7 +187,8 @@ void RefreshSavedStoryDialogue()
 {
     if (chapter.choicePending)
     {
-        if (!ShrineChoiceOpen() && !GarChoiceOpen() && !CityChoiceOpen() && !LabChoiceOpen() && !OperationChoiceOpen())
+        if (!ShrineChoiceOpen() && !GarChoiceOpen() && !CityChoiceOpen() && !LabChoiceOpen() &&
+            !OperationChoiceOpen() && !FinalChoiceOpen())
         {
             Say("마을 아이", "아이에게 동생의 행방을 물어볼까요?");
         }
@@ -376,6 +377,21 @@ bool LoadProgress(bool startup = false, int slot = 0)
         };
         state.player = repairOperation(state.player);
         state.spirit = repairOperation(state.spirit);
+    }
+    if (state.formatVersion < 20)
+    {
+        const auto repairFinal = [&](WorldPoint p)
+        {
+            if (const auto* room = StoryRoom::At(p))
+                if (room->encounter == StoryEncounter::Mazak || room->encounter == StoryEncounter::NameEater)
+                {
+                    const auto bounds = StoryRoom::Bounds(*room);
+                    return Population::OpenPoint({bounds.x + bounds.w * .5, bounds.y + bounds.d + 48}, blocked);
+                }
+            return World::FinalReserved(p, 16) && blocked(p) ? Population::OpenPoint(p, blocked) : p;
+        };
+        state.player = repairFinal(state.player);
+        state.spirit = repairFinal(state.spirit);
     }
     if (state.formatVersion < 7)
     {

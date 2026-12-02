@@ -15,7 +15,7 @@
 class SaveGame
 {
   public:
-    static constexpr int CurrentVersion = 19;
+    static constexpr int CurrentVersion = 20;
 
     struct State
     {
@@ -263,6 +263,14 @@ class SaveGame
             a.Fields(l.operation.reports, l.operation.clinic, l.operation.diagram,
                      l.operation.separated, l.operation.defended, l.operation.support, l.operation.evidence,
                      l.operation.response, l.operation.assembly, l.operation.opened);
+        }
+        if (version >= 20)
+        {
+            a.Fields(l.finale.anchors, l.finale.echoChoice, l.finale.plan, l.finale.nameLinks,
+                     l.finale.remembered, l.finale.pipes, l.finale.rescue, l.finale.transformed,
+                     l.finale.seals, l.finale.coreExposed, l.finale.coreDestroyed, l.finale.family,
+                     l.finale.recovery, l.finale.successorSeen, l.finale.letters, l.finale.credits);
+            a.Fields(l.finale.sibling.x, l.finale.sibling.y, l.finale.raen.x, l.finale.raen.y);
         }
         std::string rng;
         if (!a.reading)
@@ -801,6 +809,40 @@ class SaveGame
                 o.opened != int(c.step > opened) || (c.choicePending && c.step == response && o.evidence != 3))
                 return false;
         }
+        if (s.formatVersion >= 20)
+        {
+            const auto& f = l.finale;
+            const int anchors = authored.Index("C600"), echo = authored.Index("C601"), plan = authored.Index("C602"),
+                      human = authored.Index("C603"), name = authored.Index("C604"), pipes = authored.Index("C605"),
+                      rescue = authored.Index("C605_RESCUE"), transform = authored.Index("C606"),
+                      finalFight = authored.Index("C607"), core = authored.Index("C608"), family = authored.Index("E001"),
+                      recovery = authored.Index("E002"), successor = authored.Index("E003"), credits = authored.Index("E004");
+            const auto bounded = [&](int value, int stage, int maximum)
+            {
+                return Number(value, 0, maximum) && (c.step >= stage || value == 0) &&
+                       (c.step <= stage || value == maximum);
+            };
+            const auto mask = [&](int value, int stage, int maximum)
+            {
+                return bounded(value, stage, maximum) && (value == 0 || value == 1 || value == 3 || value == 7);
+            };
+            if (!mask(f.anchors, anchors, 7) || !Number(f.echoChoice, 0, 3) ||
+                ((f.echoChoice != 0) != (c.step > echo)) || !mask(f.plan, plan, 7) ||
+                l.resolvedBosses.count(StoryEncounter::Mazak) != size_t(c.step > human) ||
+                l.resolvedBosses.count(StoryEncounter::NameEater) != size_t(c.step > name) ||
+                f.nameLinks != (c.step > name ? 7 : 0) || f.remembered != int(c.step > name) ||
+                !bounded(f.pipes, pipes, 3) || !bounded(f.rescue, rescue, 4) ||
+                !Point(f.sibling) || !Point(f.raen) ||
+                (c.step >= rescue && (!World::FinalReserved(f.sibling) || !World::FinalReserved(f.raen))) ||
+                f.transformed != int(c.step > transform) || c.step == core ||
+                f.seals != (c.step > finalFight ? 7 : 0) || f.coreExposed != int(c.step > finalFight) ||
+                f.coreDestroyed != int(c.step > core) ||
+                l.resolvedBosses.count(StoryEncounter::FinalCurse) != size_t(c.step > core) ||
+                f.family != int(c.step > family) || !mask(f.recovery, recovery, 3) ||
+                f.successorSeen != int(c.step > successor) || !mask(f.letters, credits, 7) ||
+                f.credits != int(c.step > credits))
+                return false;
+        }
         const int orderFight = authored.Index("C201");
         const bool beforeOrderFight = c.step < orderFight;
         const auto defeatedGuards = l.resolvedBosses.count(StoryEncounter::OrderSwordsman) +
@@ -863,7 +905,8 @@ class SaveGame
              c.step != shrineChoice && c.step != garChoice && c.step != authored.Index("C301") &&
              c.step != authored.Index("C303") && c.step != authored.Index("C305") &&
              c.step != authored.Index("C401") && c.step != authored.Index("C403") &&
-             c.step != authored.Index("C505") && c.step != authored.Index("C507")))
+             c.step != authored.Index("C505") && c.step != authored.Index("C507") &&
+             c.step != authored.Index("C601")))
         {
             return false;
         }
@@ -939,6 +982,7 @@ class SaveGame
                     e.boss == StoryEncounter::CityEcho || e.boss == StoryEncounter::MirrorFaces ||
                     e.boss == StoryEncounter::FailedHeir || e.boss == StoryEncounter::MemoryKing ||
                     e.boss == StoryEncounter::WarRelay || e.boss == StoryEncounter::RemoteAvatar ||
+                    e.boss == StoryEncounter::Mazak || e.boss == StoryEncounter::NameEater || e.boss == StoryEncounter::FinalCurse ||
                     (e.boss == StoryEncounter::CityKnight && !e.weakened) ||
                     (e.boss == StoryEncounter::OrderSealer && c.step < sealerFight) ||
                     e.boss == StoryEncounter::Gar ||
@@ -1016,6 +1060,21 @@ class SaveGame
             return true;
         }
         const int cityStart = chapter.Index("C300");
+        const int finalStart = chapter.Index("C600");
+        if (finalStart < int(chapter.quests.size()) && candidate.story == StoryHash(chapter, finalStart))
+        {
+            if (candidate.chapter.step > finalStart) return false;
+            candidate.story = currentStory;
+            if (candidate.chapter.step == finalStart)
+            {
+                candidate.chapter.rewardPending = true;
+                candidate.dialogue = false;
+                candidate.speaker.clear();
+                candidate.message.clear();
+                candidate.messageTime = 0;
+            }
+            return true;
+        }
         const int operationStart = chapter.Index("C500");
         if (operationStart < int(chapter.quests.size()) && candidate.story == StoryHash(chapter, operationStart))
         {
