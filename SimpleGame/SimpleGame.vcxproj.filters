@@ -37,6 +37,8 @@
     <ClInclude Include="EaterBoss.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="StagSkill.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="SkeletonSkill.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="SkeletonRibMesh.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="PrototypeSkeletonW.inl"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="SkeletonShardMesh.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="PrototypeSkeletonQ.inl"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="PrototypeStagQ.inl"><Filter>헤더 파일</Filter></ClInclude>

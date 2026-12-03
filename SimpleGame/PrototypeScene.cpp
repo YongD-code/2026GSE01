@@ -1118,6 +1118,49 @@ void Prototype::SynchronizeScene()
          });
     for (const auto& effect : skillEffects)
     {
+        if (IsSkeletonW(effect))
+        {
+            const auto center = effect.target;
+            const auto aim = SkeletonCageAim(effect);
+            const float age = effect.age;
+            const auto key = "effects/skeleton-cage/" + std::to_string(effect.id);
+            if (CharacterInView(center, 175))
+            {
+                bind(key + "/floor",
+                     "effects",
+                     center,
+                     ActorLayer::Warning,
+                     [this, center, aim, age](const Actor&)
+                     {
+                         DrawSkeletonCageFloor(center, aim, age);
+                     });
+                for (int rib = 0; rib < SkeletonSkill::Cage::RibCount; ++rib)
+                {
+                    const auto base = SkeletonRibBase(center, aim, rib);
+                    bind(key + "/rib/" + std::to_string(rib),
+                         "effects",
+                         base,
+                         ActorLayer::World,
+                         [this, base, aim, rib, age](const Actor&)
+                         {
+                             DrawSkeletonCageRib(base, aim, rib, age);
+                         });
+                }
+                const float impactAge = effect.impactAge;
+                if (impactAge >= 0 && impactAge < SkeletonSkill::Cage::Fade)
+                {
+                    bind(key + "/impact",
+                         "effects",
+                         center,
+                         ActorLayer::Projectile,
+                         [this, center, aim, impactAge](const Actor&)
+                         {
+                             DrawSkeletonCageImpact(center, aim, impactAge);
+                         });
+                }
+            }
+            continue;
+        }
         if (IsSkeletonQ(effect))
         {
             const auto aim = SkeletonQAim(effect);

@@ -1,5 +1,6 @@
 #pragma once
 #include "World.h"
+#include "SkeletonRibMesh.h"
 #include <algorithm>
 #include <cmath>
 
@@ -16,6 +17,30 @@ constexpr float Radius = 11.f;
 constexpr float Damage = 1.8f;
 constexpr float Stagger = .22f;
 constexpr float Height = 55.f;
+
+namespace Cage
+{
+constexpr float Close = .52f;
+constexpr float Hold = 1.25f;
+constexpr float Fade = .32f;
+constexpr float Cooldown = 9.f;
+constexpr float Reach = 235.f;
+constexpr float Radius = 55.f;
+constexpr float Damage = 1.12f;
+constexpr float BossSlow = 1.1f;
+constexpr int RibCount = 8;
+
+inline float Ease(float t)
+{
+    t = (std::max)(0.f, (std::min)(1.f, t));
+    return t * t * (3.f - 2.f * t);
+}
+
+inline WorldPoint At(WorldPoint center, WorldPoint aim, double x, double y)
+{
+    return {center.x + aim.x * x - aim.y * y, center.y + aim.y * x + aim.x * y};
+}
+} // namespace Cage
 
 inline float Progress(float age)
 {

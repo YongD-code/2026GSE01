@@ -184,6 +184,8 @@
     <ClInclude Include="EaterBoss.h" />
     <ClInclude Include="StagSkill.h" />
     <ClInclude Include="SkeletonSkill.h" />
+    <ClInclude Include="SkeletonRibMesh.h" />
+    <ClInclude Include="PrototypeSkeletonW.inl" />
     <ClInclude Include="SkeletonShardMesh.h" />
     <ClInclude Include="PrototypeSkeletonQ.inl" />
     <ClInclude Include="PrototypeStagQ.inl" />

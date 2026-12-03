@@ -1,0 +1,46 @@
+{
+  "skill": "늑골 감옥",
+  "fps": 24,
+  "parts": [
+    {
+      "name": "MOB_SKELETON_W_RIB_L_01",
+      "index": 0,
+      "triangles": 122
+    },
+    {
+      "name": "MOB_SKELETON_W_RIB_R_01",
+      "index": 1,
+      "triangles": 122
+    },
+    {
+      "name": "MOB_SKELETON_W_RIB_L_02",
+      "index": 2,
+      "triangles": 122
+    },
+    {
+      "name": "MOB_SKELETON_W_RIB_R_02",
+      "index": 3,
+      "triangles": 122
+    },
+    {
+      "name": "MOB_SKELETON_W_RIB_L_03",
+      "index": 4,
+      "triangles": 122
+    },
+    {
+      "name": "MOB_SKELETON_W_RIB_R_03",
+      "index": 5,
+      "triangles": 122
+    },
+    {
+      "name": "MOB_SKELETON_W_RIB_L_04",
+      "index": 6,
+      "triangles": 122
+    },
+    {
+      "name": "MOB_SKELETON_W_RIB_R_04",
+      "index": 7,
+      "triangles": 122
+    }
+  ]
+}

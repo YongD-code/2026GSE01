@@ -34,7 +34,10 @@ void StartSignatureSkill(SkillEffect& effect)
     skillTimers[SpiritCatalog::Skills(effect.species)][effect.slot] = spec.cooldown;
     levelOne.skillCooldown = (std::max)(levelOne.skillCooldown, spec.cooldown);
     effect.position = effect.origin;
-    effect.duration = spec.ready + spec.active + (effect.slot == 3 ? .65f : .32f);
+    const float fade = IsSkeletonW(effect) ? SkeletonSkill::Cage::Fade
+                       : effect.slot == 3  ? .65f
+                                           : .32f;
+    effect.duration = spec.ready + spec.active + fade;
     effect.nextPulse = spec.ready + (SignatureDash(effect) ? spec.active : 0.f);
     spiritCastPose = spec.ready + (SignatureDash(effect) ? spec.active : .42f);
     if (SignatureDash(effect))
@@ -44,17 +47,6 @@ void StartSignatureSkill(SkillEffect& effect)
     }
     else if (effect.slot != 0 && spec.reach > 0)
         effect.target = SignatureSafePoint(effect.origin, effect.target);
-    if (effect.species == SpiritCatalog::Skeleton && effect.slot == 1)
-    {
-        const double dx = effect.target.x - effect.origin.x, dy = effect.target.y - effect.origin.y;
-        const double length = (std::max)(1., std::hypot(dx, dy));
-        for (int i = -1; i <= 1; ++i)
-        {
-            const WorldPoint point = {effect.target.x - dy / length * i * 68.,
-                                      effect.target.y + dx / length * i * 68.};
-            effect.visualTrail.push_back(SignatureSafePoint(effect.origin, point));
-        }
-    }
     if (effect.species == SpiritCatalog::Eater)
     {
         static constexpr float budgets[] = {8, 10, 8, 18};
@@ -141,10 +133,7 @@ void UpdateSignatureSkill(SkillEffect& effect, float dt)
         }
         return;
     }
-    WorldPoint center = SignatureCenter(effect);
-    if (effect.species == SpiritCatalog::Skeleton && effect.slot == 1 &&
-        pulse < int(effect.visualTrail.size()))
-        center = effect.visualTrail[pulse];
+    const WorldPoint center = SignatureCenter(effect);
     if (effect.species == SpiritCatalog::Forgotten && effect.slot == 1 &&
         Distance(StoryLayout::SaintSeal, center) < spec.radius)
         if (auto* saint = SaintAtSeal())
@@ -182,15 +171,6 @@ void UpdateSignatureSkill(SkillEffect& effect, float dt)
             factor *= 1.5f;
         if (effect.species == SpiritCatalog::Saint && effect.slot == 3 && pulse == spec.pulses - 1)
             factor *= 1.5f;
-        if (effect.species == SpiritCatalog::Skeleton && effect.slot == 1)
-        {
-            if (std::any_of(effect.struck.begin(), effect.struck.end(), [&](WorldPoint home)
-                            {
-                                return Distance(home, enemy.home) < .01;
-                            }))
-                continue;
-            effect.struck.push_back(enemy.home);
-        }
         SkillHit(effect, enemy, factor, effect.slot == 0 || effect.slot == 2,
                  effect.slot != 3 || pulse == 0);
         if (effect.impacts.size() < 8)
@@ -227,8 +207,16 @@ void UpdateSignatureSkill(SkillEffect& effect, float dt)
             }
             break;
         case SpiritCatalog::Skeleton:
-            stagger = .2f;
-            slow = effect.slot == 1 ? 1.15f : .55f;
+            if (IsSkeletonW(effect))
+            {
+                stagger = SkeletonSkill::Cage::Hold;
+                slow = enemy.boss == 0 ? 0.f : SkeletonSkill::Cage::BossSlow;
+            }
+            else
+            {
+                stagger = .2f;
+                slow = .55f;
+            }
             break;
         }
         enemy.slowed = (std::max)(enemy.slowed, slow);
@@ -295,6 +283,11 @@ void DrawSignatureBone(WorldPoint at, int shard, float elevation, float scale, f
 
 void DrawSignatureSkill(const SkillEffect& effect)
 {
+    // The rib cage owns its ground and world Actors.
+    if (IsSkeletonW(effect))
+    {
+        return;
+    }
     const auto spec = SignatureSpec(effect.species, effect.slot);
     const float elapsed = effect.age - spec.ready;
     if (effect.slot == 3 && elapsed < 0)
@@ -327,19 +320,6 @@ void DrawSignatureSkill(const SkillEffect& effect)
         if (elapsed < 0)
             r.EnergyParticle(Screen(effect.origin.x, effect.origin.y, 26), 30, 18, 0,
                 Color(tint.r, tint.g, tint.b, fade * .7f), effect.age, true);
-    }
-    else if (effect.species == SpiritCatalog::Skeleton && effect.slot == 1)
-    {
-        for (size_t i = 0; i < effect.visualTrail.size(); ++i)
-        {
-            const float time = elapsed - spec.active * float(i) / spec.pulses;
-            const float growth = (std::max)(.04f, (std::min)(1.f, time / .22f));
-            const auto at = effect.visualTrail[i];
-            const float alpha = fade * (time < 0 ? .28f : 1.f);
-            for (int bone = 0; bone < 3; ++bone)
-                DrawSignatureBone({at.x + (bone - 1) * 15., at.y + (bone % 2) * 9.},
-                    bone, 12 + growth * 40, growth * 1.35f, alpha);
-        }
     }
     else if (spec.radius > 0)
     {

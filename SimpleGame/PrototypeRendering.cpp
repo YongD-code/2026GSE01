@@ -927,7 +927,7 @@ void Prototype::Wisp(int type, WorldPoint position, CharacterModel::State* state
                     animation.facing = aimed.facing;
                     const double length = std::hypot(signatureAim.x, signatureAim.y);
                     signatureAim = {signatureAim.x / length, signatureAim.y / length};
-                    if (action == CharacterModel::Motion::Attack)
+                    if (action == CharacterModel::Motion::Attack || IsSkeletonW(*it))
                         attackAim = &signatureAim;
                 }
             }
