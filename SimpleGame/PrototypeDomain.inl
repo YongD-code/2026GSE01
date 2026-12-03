@@ -153,7 +153,7 @@ float SpiritRealmRadius(const SkillEffect& effect, Point center) const
 void DrawSpiritRealm()
 {
     const auto* realm = ActiveSpiritRealm();
-    if (!realm)
+    if (!realm || IsSkeletonR(*realm))
         return;
     const auto& effect = *realm;
     const float elapsed = effect.age - RealmOpening(effect);
@@ -161,20 +161,20 @@ void DrawSpiritRealm()
     const float radius = SpiritRealmRadius(effect, center);
     const float collapse = SpiritRealmCollapse(effect);
     const float phase = collapse > 0 ? -1 - collapse : elapsed;
-    if (effect.species == SpiritCatalog::Eater || effect.species == SpiritCatalog::Skeleton)
+    if (effect.species == SpiritCatalog::Eater)
     {
         // A world-space dome grows from the caster; new realms retain the map beneath the fog.
-        const bool eater = effect.species == SpiritCatalog::Eater;
         const float fade = 1.f - collapse;
-        r.Ellipse(center.x, center.y, radius, radius / 1.2f,
-                  eater ? Color(.045f, .007f, .075f, .86f * fade)
-                        : Color(.055f, .09f, .13f, .78f * fade));
+        r.Ellipse(
+            center.x, center.y, radius, radius / 1.2f, Color(.045f, .007f, .075f, .86f * fade));
         for (int band = 0; band < 3; ++band)
         {
             const float scale = .82f - band * .22f;
-            r.Ellipse(center.x, center.y, radius * scale, radius * scale / 1.2f,
-                      eater ? Color(.19f, .025f, .15f, .12f * fade)
-                            : Color(.18f, .27f, .27f, .12f * fade));
+            r.Ellipse(center.x,
+                      center.y,
+                      radius * scale,
+                      radius * scale / 1.2f,
+                      Color(.19f, .025f, .15f, .12f * fade));
         }
         const float enter = (std::min)(1.f, elapsed / .45f);
         for (int i = 0; i < 6; ++i)
@@ -184,21 +184,15 @@ void DrawSpiritRealm()
             const WorldPoint at = {effect.origin.x + std::cos(angle) * distance,
                                    effect.origin.y + std::sin(angle) * distance};
             const Point foot = Screen(at.x, at.y), top = Screen(at.x, at.y, 180 + i % 3 * 35);
-            if (eater)
-            {
-                r.EnergyParticle({foot.x, foot.y - 65 * enter}, 55, 100 * enter, 0,
-                    Color(.27f, .015f, .30f, .7f * fade), elapsed + i, true);
-                r.Line(foot, top, 8, Color(.055f, .008f, .09f, .65f * fade));
-                r.Ellipse(top.x, top.y, 6, 3, Color(1.2f, .24f, .69f, .6f * fade));
-            }
-            else
-            {
-                // Tall vertebral columns and leaning rib bones distinguish the burial realm.
-                for (int bone = 0; bone < 2; ++bone)
-                    DrawSignatureBone(at, (i + bone) % 3, 18 + bone * 62 * enter,
-                                      1.2f, .63f * fade * enter);
-                r.Line(foot, top, 4, Color(.63f, .78f, .78f, .4f * fade));
-            }
+            r.EnergyParticle({foot.x, foot.y - 65 * enter},
+                             55,
+                             100 * enter,
+                             0,
+                             Color(.27f, .015f, .30f, .7f * fade),
+                             elapsed + i,
+                             true);
+            r.Line(foot, top, 8, Color(.055f, .008f, .09f, .65f * fade));
+            r.Ellipse(top.x, top.y, 6, 3, Color(1.2f, .24f, .69f, .6f * fade));
         }
         return;
     }
@@ -211,7 +205,7 @@ void DrawSpiritRealm()
 void DrawSpiritRealmShell()
 {
     const auto* realm = ActiveSpiritRealm();
-    if (!realm)
+    if (!realm || IsSkeletonR(*realm))
         return;
     const auto& effect = *realm;
     const float elapsed = effect.age - RealmOpening(effect);
@@ -250,8 +244,6 @@ void DrawSpiritRealmShell()
         const float alpha = enter * fade * (.18f + .22f * std::sin(phase * 3.14159f));
         if (effect.species == SpiritCatalog::Eater)
             r.EnergyParticle(p, 3.5f, 12, .4f + elapsed, Color(.8f, .13f, .5f, alpha), elapsed, true);
-        else if (effect.species == SpiritCatalog::Skeleton)
-            r.EnergyParticle(p, 2.4f, 9, -.5f, Color(.77f, 1.1f, 1.15f, alpha), elapsed, true);
         else if (IsStagR(effect))
             r.EnergyParticle(p, 2.2f, 1.3f, elapsed + i,
                              Color(.94f, 1.f, .51f, alpha), elapsed, false);
@@ -306,10 +298,10 @@ void DrawDomainPortrait()
             const float x = width * .5f - 135, y = height * .17f;
             r.Rect(x, y, 270, 54, Color(.015f, .02f, .035f, alpha * .7f));
             r.Text(x + 103, y + 19, "영역 전개", Color(tint.r, tint.g, tint.b, alpha));
-            const char* title = IsStagR(*realm) ? "길지기의 성역"
+            const char* title = IsStagR(*realm)                          ? "길지기의 성역"
                                 : realm->species == SpiritCatalog::Eater ? "통곡의 심연"
-                                : realm->species == SpiritCatalog::Skeleton ? "백골의 묘역"
-                                : names[realm->set - 1];
+                                : IsSkeletonR(*realm) ? SkillName(realm->set, 3, realm->species)
+                                                      : names[realm->set - 1];
             r.Text(x + 25, y + 41, title, Color(.95f, .95f, 1, alpha));
         }
     }
@@ -320,10 +312,14 @@ void DrawDomainPortrait()
         {
             continue;
         }
-        const bool special = effect.species == SpiritCatalog::Eater || effect.species == SpiritCatalog::Skeleton;
-        SpriteSheet& portrait = special ? spiritSheets[effect.species]
+        const bool skeletonArt = IsSkeletonR(effect) && skeletonPortrait.Ready();
+        const bool special =
+            effect.species == SpiritCatalog::Eater || (IsSkeletonR(effect) && !skeletonArt);
+        SpriteSheet& portrait = skeletonArt       ? skeletonPortrait
+                                : special         ? spiritSheets[effect.species]
                                 : IsStagR(effect) ? stagPortrait
-                                : effect.set == 0 ? domainPortrait : spiritPortraits[effect.set - 1];
+                                : effect.set == 0 ? domainPortrait
+                                                  : spiritPortraits[effect.set - 1];
         if (!portrait.Ready())
             continue;
         const float age = effect.age;

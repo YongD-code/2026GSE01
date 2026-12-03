@@ -272,39 +272,6 @@ Color SignatureTint(int species) const
     }
 }
 
-static std::string SignatureBoneKey(int shard, int tier)
-{
-    return "signature-bone-v1:" + std::to_string(shard) + ":" + std::to_string(tier);
-}
-
-void WarmSignatureBones()
-{
-    const Point origin = Screen(camera.x, camera.y, 0);
-    for (int shard = 0; shard < 3; ++shard)
-        for (int tier = 1; tier <= 4; ++tier)
-            if (r.BeginCachedMesh(SignatureBoneKey(shard, tier), origin))
-            {
-                DrawSkeletonShard(camera, {0, -1}, shard, 0, 1.f, tier * .25f);
-                r.EndCachedMesh();
-            }
-}
-
-void DrawSignatureBone(WorldPoint at, int shard, float elevation, float scale, float alpha)
-{
-    if (alpha <= .01f || scale <= .01f || !CharacterInView(at, 100))
-        return;
-    // Cache a fixed orientation and four opacity tiers. Only translation/scale changes per frame.
-    const int tier = (std::max)(1, (std::min)(4, int(std::ceil(alpha * 4.f))));
-    const std::string key = SignatureBoneKey(shard, tier);
-    const Point origin = Screen(at.x, at.y, elevation);
-    if (r.BeginCachedMesh(key, origin))
-    {
-        DrawSkeletonShard(at, {0, -1}, shard, elevation, 1.f, tier * .25f);
-        r.EndCachedMesh();
-    }
-    r.DrawCachedMesh(key, origin, scale);
-}
-
 void DrawSignatureSkill(const SkillEffect& effect)
 {
     // The rib cage owns its ground and world Actors.
@@ -319,7 +286,7 @@ void DrawSignatureSkill(const SkillEffect& effect)
     const float fade = (std::max)(0.f, (std::min)(1.f, (effect.duration - effect.age) / .32f));
     const auto tint = SignatureTint(effect.species);
     const auto center = SignatureCenter(effect);
-    const bool newSpecies = effect.species == SpiritCatalog::Eater || effect.species == SpiritCatalog::Skeleton;
+    const bool newSpecies = effect.species == SpiritCatalog::Eater;
     if (!newSpecies)
     {
         if (effect.slot == 3)
@@ -375,12 +342,13 @@ void DrawSignatureSkill(const SkillEffect& effect)
             }
             if (newSpecies && effect.slot == 3 && i % 3 == 0)
             {
-                if (effect.species == SpiritCatalog::Skeleton)
-                    DrawSignatureBone(at, (i / 3) % 3, 12 + (1.f - pulse) * 26,
-                                      .9f, fade * .9f);
-                else
-                    r.EnergyParticle(Screen(at.x, at.y, 38 + 14 * std::sin(effect.age * 5 + i)),
-                        31, 18, float(a), Color(.22f, .025f, .30f, opacity * .9f), effect.age + i, true);
+                r.EnergyParticle(Screen(at.x, at.y, 38 + 14 * std::sin(effect.age * 5 + i)),
+                                 31,
+                                 18,
+                                 float(a),
+                                 Color(.22f, .025f, .30f, opacity * .9f),
+                                 effect.age + i,
+                                 true);
             }
         }
     }

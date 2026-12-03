@@ -1118,6 +1118,75 @@ void Prototype::SynchronizeScene()
          });
     for (const auto& effect : skillEffects)
     {
+        if (IsSkeletonR(effect))
+        {
+            using namespace SkeletonSkill::Realm;
+            const auto origin = effect.origin;
+            const auto aim = SkeletonCageAim(effect);
+            const float age = effect.age;
+            if (age > .44f && CharacterInView(origin, 320))
+            {
+                const auto key = "effects/skeleton-realm/" + std::to_string(effect.id);
+                bind(key + "/floor",
+                     "effects",
+                     origin,
+                     ActorLayer::SkillBackdrop,
+                     [this, origin, aim, age](const Actor&)
+                     {
+                         DrawSkeletonRealmFloor(origin, aim, age);
+                     });
+                const auto behind = SkeletonSkill::Cage::At(origin, aim, -52, 0);
+                modelBind(key + "/guardian",
+                          "effects",
+                          behind,
+                          [this, origin, aim, age](const Actor& node)
+                          {
+                              const auto point = Screen(origin.x, origin.y);
+                              auto& state = static_cast<const ModelActor&>(node).modelState;
+                              DrawKeyedModel(skeletonGuardian,
+                                             point,
+                                             GuardianHeight * UnitsPerMeter,
+                                             SpriteAnimation{},
+                                             Color(.92f, 1, 1, .96f),
+                                             CharacterModel::Motion::Cast,
+                                             age / Duration,
+                                             &state,
+                                             nullptr,
+                                             "MOB_SKELETON_R_GUARDIAN",
+                                             &aim);
+                          });
+                if (SkeletonRProtects(spirit) && effect.caster == selectedCompanion &&
+                    age - Opening < .24f)
+                {
+                    bind(key + "/armor",
+                         "effects",
+                         spirit,
+                         ActorLayer::Projectile,
+                         [this, position = spirit, age](const Actor&)
+                         {
+                             DrawSkeletonArmorSnap(position, age - Opening);
+                         });
+                }
+                for (int i = 0; i < 2; ++i)
+                {
+                    const float elapsed = age - Strikes[i];
+                    if (elapsed < -Warning || elapsed >= .34f)
+                    {
+                        continue;
+                    }
+                    const auto center = StrikeCenter(origin, aim, i);
+                    bind(key + "/strike/" + std::to_string(i),
+                         "effects",
+                         center,
+                         ActorLayer::Warning,
+                         [this, center, elapsed](const Actor&)
+                         {
+                             DrawSkeletonRealmStrike(center, elapsed);
+                         });
+                }
+            }
+            continue;
+        }
         if (IsSkeletonE(effect))
         {
             if (effect.passiveTriggered)

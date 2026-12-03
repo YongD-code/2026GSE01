@@ -23,6 +23,7 @@ class Catalog
     std::wstring sceneryPath;
     std::map<int, Definition> spirits;
     std::map<std::string, std::pair<int, int>> parts;
+    bool allowUnlistedParts = false;
     std::map<std::string, NpcAppearance::Definition> presets;
     std::map<std::string, std::string> scenery;
 

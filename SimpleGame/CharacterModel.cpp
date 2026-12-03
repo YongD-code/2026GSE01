@@ -456,7 +456,8 @@ bool DecodeImage(const ModelAssets::Image& source,
 bool CharacterModel::LoadGltf(const wchar_t* path,
                               const ModelAssets::Catalog* catalog,
                               const std::map<std::string, std::string>* bindings,
-                              const std::vector<std::string>* ambientClips)
+                              const std::vector<std::string>* ambientClips,
+                              float authoredHeight)
 {
     Release();
     const auto start = FrameProfiler::Clock::now();
@@ -470,6 +471,13 @@ bool CharacterModel::LoadGltf(const wchar_t* path,
     GraphicsState restore;
     imported = std::move(asset);
     framing = imported->framing;
+    if (authoredHeight > 0)
+    {
+        // A staged effect has its own ground origin and can reach outside the rest pose.
+        const float s = 1.f / authoredHeight;
+        imported->normalization = {{s, 0, 0, 0, 0, 0, s, 0, 0, -s, 0, 0, 0, 0, 0, 1}};
+        framing = .38f;
+    }
     if (!CreatePrograms(true))
     {
         std::cerr << "GLB 셰이더 또는 렌더 타깃 생성 실패: " << AssetFiles::Utf8(path) << '\n';

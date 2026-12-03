@@ -198,6 +198,10 @@ bool Catalog::ConfigureParts(Asset& asset, std::string& error) const
         const auto part = parts.find(primitive.name);
         if (part == parts.end())
         {
+            if (allowUnlistedParts)
+            {
+                continue;
+            }
             error = "카탈로그에 없는 NPC 메시입니다: " + primitive.name;
             return false;
         }

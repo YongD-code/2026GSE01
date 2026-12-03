@@ -57,6 +57,28 @@ inline float Progress(float age)
 }
 } // namespace Slide
 
+namespace Realm
+{
+constexpr float Opening = .82f;
+constexpr float Active = 5.8f;
+constexpr float Fade = .63f;
+constexpr float Duration = Opening + Active + Fade;
+constexpr float Cooldown = 40.f;
+constexpr float Radius = 156.f;
+constexpr float HitRadius = 44.f;
+constexpr float Warning = .45f;
+constexpr float Damage = 1.45f;
+constexpr float Protection = .70f;
+constexpr float UnitsPerMeter = 26.f;
+constexpr float GuardianHeight = 8.4f;
+constexpr float Strikes[] = {2.26f, 4.76f};
+
+inline WorldPoint StrikeCenter(WorldPoint origin, WorldPoint aim, int strike)
+{
+    return Cage::At(origin, aim, 2.3 * UnitsPerMeter, (strike == 0 ? -1.75 : 1.75) * UnitsPerMeter);
+}
+} // namespace Realm
+
 inline float Progress(float age)
 {
     return (std::max)(0.f, (std::min)(1.f, (age - Charge) / Travel));

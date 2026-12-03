@@ -1,0 +1,167 @@
+{
+  "skill": "백골의 장례당",
+  "stage": "model_review",
+  "fps": 24,
+  "strikes": [
+    2.26,
+    4.76
+  ],
+  "parts": [
+    {
+      "name": "MOB_SKELETON_R_GUARDIAN_SPINE",
+      "index": 0,
+      "triangles": 1292
+    },
+    {
+      "name": "MOB_SKELETON_R_GUARDIAN_RIBCAGE",
+      "index": 1,
+      "triangles": 1460
+    },
+    {
+      "name": "MOB_SKELETON_R_GUARDIAN_SKULL",
+      "index": 2,
+      "triangles": 660
+    },
+    {
+      "name": "MOB_SKELETON_R_GUARDIAN_JAW",
+      "index": 3,
+      "triangles": 312
+    },
+    {
+      "name": "MOB_SKELETON_R_GUARDIAN_SHROUD",
+      "index": 4,
+      "triangles": 108
+    },
+    {
+      "name": "MOB_SKELETON_R_GUARDIAN_TALISMANS",
+      "index": 5,
+      "triangles": 318
+    },
+    {
+      "name": "MOB_SKELETON_R_GUARDIAN_UPPER_ARM_R",
+      "index": 6,
+      "triangles": 140
+    },
+    {
+      "name": "MOB_SKELETON_R_GUARDIAN_FOREARM_R",
+      "index": 7,
+      "triangles": 200
+    },
+    {
+      "name": "MOB_SKELETON_R_GUARDIAN_HAND_R",
+      "index": 8,
+      "triangles": 396
+    },
+    {
+      "name": "MOB_SKELETON_R_GUARDIAN_UPPER_ARM_L",
+      "index": 9,
+      "triangles": 140
+    },
+    {
+      "name": "MOB_SKELETON_R_GUARDIAN_FOREARM_L",
+      "index": 10,
+      "triangles": 200
+    },
+    {
+      "name": "MOB_SKELETON_R_GUARDIAN_HAND_L",
+      "index": 11,
+      "triangles": 396
+    },
+    {
+      "name": "MOB_SKELETON_R_ARMOR_BREAST_R",
+      "index": 12,
+      "triangles": 119
+    },
+    {
+      "name": "MOB_SKELETON_R_ARMOR_SHOULDER_R",
+      "index": 13,
+      "triangles": 22
+    },
+    {
+      "name": "MOB_SKELETON_R_ARMOR_GAUNTLET_R",
+      "index": 14,
+      "triangles": 44
+    },
+    {
+      "name": "MOB_SKELETON_R_ARMOR_HELM_R",
+      "index": 15,
+      "triangles": 52
+    },
+    {
+      "name": "MOB_SKELETON_R_ARMOR_HIP_R",
+      "index": 16,
+      "triangles": 22
+    },
+    {
+      "name": "MOB_SKELETON_R_ARMOR_SHIN_R",
+      "index": 17,
+      "triangles": 26
+    },
+    {
+      "name": "MOB_SKELETON_R_ARMOR_BREAST_L",
+      "index": 18,
+      "triangles": 119
+    },
+    {
+      "name": "MOB_SKELETON_R_ARMOR_SHOULDER_L",
+      "index": 19,
+      "triangles": 22
+    },
+    {
+      "name": "MOB_SKELETON_R_ARMOR_GAUNTLET_L",
+      "index": 20,
+      "triangles": 44
+    },
+    {
+      "name": "MOB_SKELETON_R_ARMOR_HELM_L",
+      "index": 21,
+      "triangles": 52
+    },
+    {
+      "name": "MOB_SKELETON_R_ARMOR_HIP_L",
+      "index": 22,
+      "triangles": 22
+    },
+    {
+      "name": "MOB_SKELETON_R_ARMOR_SHIN_L",
+      "index": 23,
+      "triangles": 26
+    },
+    {
+      "name": "MOB_SKELETON_R_FIELD_BOUNDARY",
+      "index": 24,
+      "triangles": 864
+    },
+    {
+      "name": "MOB_SKELETON_R_FIELD_FRACTURES",
+      "index": 25,
+      "triangles": 612
+    },
+    {
+      "name": "MOB_SKELETON_R_FIELD_MARKERS",
+      "index": 26,
+      "triangles": 468
+    },
+    {
+      "name": "MOB_SKELETON_R_STRIKE_WARNING_01",
+      "index": 27,
+      "triangles": 352
+    },
+    {
+      "name": "MOB_SKELETON_R_STRIKE_BREAK_01",
+      "index": 28,
+      "triangles": 192
+    },
+    {
+      "name": "MOB_SKELETON_R_STRIKE_WARNING_02",
+      "index": 29,
+      "triangles": 352
+    },
+    {
+      "name": "MOB_SKELETON_R_STRIKE_BREAK_02",
+      "index": 30,
+      "triangles": 192
+    }
+  ],
+  "triangles": 9224
+}

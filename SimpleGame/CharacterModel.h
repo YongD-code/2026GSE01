@@ -58,7 +58,8 @@ class CharacterModel
     bool LoadGltf(const wchar_t* path,
                   const ModelAssets::Catalog* parts = nullptr,
                   const std::map<std::string, std::string>* bindings = nullptr,
-                  const std::vector<std::string>* ambientClips = nullptr);
+                  const std::vector<std::string>* ambientClips = nullptr,
+                  float authoredHeight = 0);
     bool Play(State& state,
               const std::string& clip,
               bool loop = true,

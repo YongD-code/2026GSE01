@@ -694,6 +694,11 @@ bool Prototype::DrawKeyedModel(CharacterModel& model,
     const float dt = pose.clock < 0 ? .05f : (std::max)(0.f, (std::min)(.05f, time - pose.clock));
     pose.clock = time;
     model.Animate(pose, pauseMenu || journal ? 0 : dt, motion, phase, facing, clipName);
+    static constexpr CharacterModel::Parts bare = {0, 0, 0, -1};
+    if (!parts && &model == &spiritMeshes[SpiritCatalog::Skeleton])
+    {
+        parts = &bare;
+    }
     return model.Draw(r, feet, tint, pose, size, parts);
 }
 
@@ -707,7 +712,8 @@ bool Prototype::DrawSpiritModel(int species,
                                 CharacterModel::State* state,
                                 bool running,
                                 CharacterModel::Motion action,
-                                const WorldPoint* attackAim)
+                                const WorldPoint* attackAim,
+                                const CharacterModel::Parts* parts)
 {
     if (!UsingSpiritModel(species))
     {
@@ -756,9 +762,17 @@ bool Prototype::DrawSpiritModel(int species,
         const float phase = casting            ? castProgress
                             : animation.moving ? stridePhase
                                                : motionClock * .75f;
-        return DrawKeyedModel(
-            spiritMeshes[species], feet, size, animation, tint, motion, phase, state,
-            nullptr, nullptr, attackAim);
+        return DrawKeyedModel(spiritMeshes[species],
+                              feet,
+                              size,
+                              animation,
+                              tint,
+                              motion,
+                              phase,
+                              state,
+                              parts,
+                              nullptr,
+                              attackAim);
     }
     const int first = casting            ? SpiritAppearance::CastFirst
                       : animation.moving ? SpiritAppearance::GlideFirst
@@ -787,6 +801,9 @@ bool Prototype::DrawSpiritModel(int species,
 
 void Prototype::Wisp(int type, WorldPoint position, CharacterModel::State* state)
 {
+    static constexpr CharacterModel::Parts armored = {0, 0, 0, 0};
+    const auto* parts =
+        type == SpiritCatalog::Skeleton && SkeletonRProtects(position) ? &armored : nullptr;
     Point p = Screen(position.x, position.y);
     if (p.x < -100 || p.x > width + 100 || p.y < -50 || p.y > height + 130)
         return;
@@ -822,7 +839,7 @@ void Prototype::Wisp(int type, WorldPoint position, CharacterModel::State* state
                                                      CharacterModel::Motion::Cast,
                                                      castProgress,
                                                      state,
-                                                     nullptr,
+                                                     parts,
                                                      "MOB_SKELETON_Q_SHARDS",
                                                      &aim))
         {
@@ -942,7 +959,7 @@ void Prototype::Wisp(int type, WorldPoint position, CharacterModel::State* state
                                    CharacterModel::Motion::Run,
                                    castProgress,
                                    state,
-                                   nullptr,
+                                   parts,
                                    "MOB_SKELETON_E_SLIDE",
                                    attackAim))
                 {
@@ -966,7 +983,9 @@ void Prototype::Wisp(int type, WorldPoint position, CharacterModel::State* state
                         castProgress,
                         state,
                         controlling && requestedSprint,
-                        action, attackAim))
+                        action,
+                        attackAim,
+                        parts))
     {
         return;
     }

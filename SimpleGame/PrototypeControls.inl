@@ -53,6 +53,11 @@ static bool IsSkeletonE(const SkillEffect& effect)
     return effect.species == SpiritCatalog::Skeleton && effect.slot == 2;
 }
 
+static bool IsSkeletonR(const SkillEffect& effect)
+{
+    return effect.species == SpiritCatalog::Skeleton && effect.slot == 3;
+}
+
 static SignatureTuning SignatureSpec(int species, int slot)
 {
     // Q of the four original spirits, stag skills, and skeleton Q retain their authored paths.
@@ -80,8 +85,7 @@ static SignatureTuning SignatureSpec(int species, int slot)
         {{.36f, .55f, 6.f, 155, 155, 2.05f, 1}, {.30f, 1.0f, 9.f, 0, 185, 1.15f, 1},
          {.16f, .40f, 11.f, 190, 55, 1.20f, 1}, {1.15f, 4.3f, 42.f, 0, 235, .62f, 6}},
         {none, none, none, none}, {none, none, none, none},
-        {none, cage, slide,
-         {1.15f, 4.1f, 40.f, 245, 175, .56f, 6}}
+        {none, cage, slide, none}
     };
     return species >= 0 && species < SpiritCatalog::Count && slot >= 0 && slot < 4
                ? rows[species][slot] : none;
@@ -283,6 +287,10 @@ static constexpr float RedRadius = 105.f, BlueRadius = 145.f;
 
 float RealmOpening(const SkillEffect& effect) const
 {
+    if (IsSkeletonR(effect))
+    {
+        return SkeletonSkill::Realm::Opening;
+    }
     if (IsSignature(effect) && effect.slot == 3)
         return SignatureSpec(effect.species, effect.slot).ready;
     return IsStagR(effect) ? StagSkill::SanctuaryOpening : DomainOpening;
@@ -353,6 +361,7 @@ bool PreparingSkill() const
 
 void ResetControls(bool restoring = false)
 {
+    levelOne.guardedSpirit = -1;
     talkingResident = -1;
     serviceNpc.clear();
     StopMovement();
@@ -501,7 +510,8 @@ void ResetCompanionRecallState()
                        [this](const SkillEffect& effect)
                        {
                            if ((IsStagW(effect) && effect.age >= .6f) ||
-                               (IsStagR(effect) && effect.age >= StagSkill::SanctuaryOpening))
+                               (IsStagR(effect) && effect.age >= StagSkill::SanctuaryOpening) ||
+                               (IsSkeletonR(effect) && effect.age >= SkeletonSkill::Realm::Opening))
                            {
                                return false;
                            }
@@ -640,7 +650,7 @@ const char* SkillName(int set, int slot, int species = -1) const
     }
     if (set == SpiritCatalog::SkeletonSkills)
     {
-        static const char* names[] = {"골편 사출", "늑골 감옥", "골각쇄도", "백골의 묘역"};
+        static const char* names[] = {"골편 사출", "늑골 감옥", "골각쇄도", "백골의 장례당"};
         return names[slot];
     }
     if (set == SpiritCatalog::StagSkills)
@@ -704,7 +714,7 @@ const char* SkillDescription(int set, int slot, int species = -1) const
             "골편 3개를 전방 280 범위로 사출 · 피해 1.8배 · 일반 적 경직 / 5초",
             "지정 지점의 늑골을 닫아 피해 1.12배 · 일반 적 1.25초 결박 / 보스 둔화 / 재사용 9초",
             "커서 방향으로 최대 150 이동 · 미끄러지는 동안 피해 회피 / 재사용 10초",
-            "컷인 후 묘역 전개 · 지정 범위에 6차례 골격 파동 / 40초"};
+            "약 6초간 장례당 전개 · 해골형 받는 피해 30% 감소 · 수호령 2회 강타 / 40초"};
         return descriptions[slot];
     }
     if (species == SpiritCatalog::Hound && slot > 0)
@@ -778,6 +788,10 @@ void FaceCast(WorldPoint origin, WorldPoint target)
 
 WorldPoint SkillAreaCenter(const SkillEffect& effect, bool activeClock = false) const
 {
+    if (IsSkeletonR(effect))
+    {
+        return effect.origin;
+    }
     if (IsSignature(effect))
         return SignatureCenter(effect);
     if (effect.set == 2 && effect.slot == 3)
@@ -956,6 +970,11 @@ void CastSkill(int slot)
         effect.caster = selectedCompanion;
         effect.species = capturedSpirit;
         effect.spiritDamage = levelOne.SpiritPower(selectedCompanion);
+        if (IsSkeletonR(effect))
+        {
+            StartSkeletonR(effect);
+            return;
+        }
         if (IsSignature(effect))
         {
             StartSignatureSkill(effect);
@@ -1103,6 +1122,7 @@ void CastSkill(int slot)
 #include "PrototypeSkeletonQ.inl"
 #include "PrototypeSkeletonW.inl"
 #include "PrototypeSkeletonE.inl"
+#include "PrototypeSkeletonR.inl"
 #include "PrototypeSpiritSkills.inl"
 #include "PrototypeSpiritEffects.inl"
 #include "PrototypeSignatureSkills.inl"
@@ -1125,6 +1145,11 @@ void UpdateSkills(float dt)
     for (auto& effect : skillEffects)
     {
         effect.age += dt;
+        if (IsSkeletonR(effect))
+        {
+            UpdateSkeletonR(effect);
+            continue;
+        }
         if (IsSignature(effect))
         {
             UpdateSignatureSkill(effect, dt);

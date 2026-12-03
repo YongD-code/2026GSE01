@@ -187,6 +187,8 @@ class LevelOne
     float health = 100, invulnerability = 0, cooldown = 0, companionCooldown = 0;
     float castTime = 0;
     int damageSpirit = -1;
+    int guardedSpirit = -1;
+    float guardedSpiritDamageScale = 1.f;
     float spiritInvulnerability = 0;
     float dodgeTime = 0, dodgeCooldown = 0, hurtTime = 0;
     WorldPoint dodgeDirection = {0, 1};
@@ -317,8 +319,11 @@ class LevelOne
                 auto& spirit = collection[damageSpirit];
                 const auto& profile = SpiritCatalog::Combat(spirit.species);
                 const float before = spirit.health;
-                spirit.health = (std::max)(0.f, spirit.health - damage * profile.damageTaken *
-                                                               SanctuaryFactor(sanctuary.companion));
+                const float armor = damageSpirit == guardedSpirit ? guardedSpiritDamageScale : 1.f;
+                spirit.health =
+                    (std::max)(0.f,
+                               spirit.health - damage * profile.damageTaken * armor *
+                                                   SanctuaryFactor(sanctuary.companion));
                 if (spirit.species == SpiritCatalog::Hands && spirit.health < before &&
                     spirit.health > 0)
                     spirit.guardCharge = (std::min)(3, spirit.guardCharge + 1);

@@ -117,6 +117,7 @@ class Prototype
     SpriteSheet protagonistSheet, domainPortrait, spiritPortraits[4], ghostFace, ghostScreamPoses,
         ghostVariants[3], spiritSpellArt[3], spiritRealms[4];
     SpriteSheet stagRealm, stagPortrait, stagSanctuaryTrees[5];
+    SpriteSheet skeletonPortrait;
     SpriteSheet storyNpcSheets[StoryLayout::NpcCount];
     SpriteAnimation protagonistAnimation;
     CharacterModel protagonistModel;
@@ -125,6 +126,7 @@ class Prototype
     CharacterModel merchantModel;
     CharacterModel sealerModel;
     CharacterModel raenModel;
+    CharacterModel skeletonGuardian;
     ModelLibrary models;
     bool useProtagonistModel = false;
     float protagonistYaw = 2.35619449f, protagonistGait = 0;
@@ -696,7 +698,8 @@ class Prototype
                          CharacterModel::State* state = nullptr,
                          bool running = false,
                          CharacterModel::Motion action = CharacterModel::Motion::Cast,
-                         const WorldPoint* attackAim = nullptr);
+                         const WorldPoint* attackAim = nullptr,
+                         const CharacterModel::Parts* parts = nullptr);
     bool DrawKeyedModel(CharacterModel& model,
                         Point feet,
                         float size,
@@ -965,15 +968,31 @@ class Prototype
             if (!spiritSheets[i].Load(SpiritCatalog::Get(i).sprite, speciesLayout))
                 std::cerr << "주령 이미지 로드 실패: " << SpiritName(i) << std::endl;
         }
+        ModelAssets::Catalog skeletonArmor;
+        skeletonArmor.allowUnlistedParts = true;
+        for (const char* label : {"BREAST", "SHOULDER", "GAUNTLET", "HELM", "HIP", "SHIN"})
+        {
+            for (const char side : {'L', 'R'})
+            {
+                skeletonArmor.parts[std::string("MOB_SKELETON_R_ARMOR_") + label + "_" + side] =
+                    {3, 0};
+            }
+        }
         for (int species = 0; species < SpiritCatalog::Count; ++species)
         {
             const auto definition = models.catalog.spirits.find(species);
-            const bool direct = models.spiritCatalogReady &&
-                                definition != models.catalog.spirits.end() &&
-                                spiritMeshes[species].LoadGltf(definition->second.path.c_str(),
-                                                               nullptr,
-                                                               &definition->second.clips,
-                                                               &definition->second.ambientClips);
+            const bool listed = models.spiritCatalogReady && definition != models.catalog.spirits.end();
+            const bool armored = listed && species == SpiritCatalog::Skeleton &&
+                                 spiritMeshes[species].LoadGltf(
+                                     L"Art/Blender/MobCollection/skeleton/r_guardian/armored.glb",
+                                     &skeletonArmor,
+                                     &definition->second.clips);
+            const bool direct = armored ||
+                                (listed && spiritMeshes[species].LoadGltf(
+                                               definition->second.path.c_str(),
+                                               nullptr,
+                                               &definition->second.clips,
+                                               &definition->second.ambientClips));
             if (!direct && !spiritMeshes[species].Load(SpiritCatalog::Get(species).model))
             {
                 std::cerr << "주령 스킨 모델 로드 실패: " << SpiritName(species) << std::endl;
@@ -1040,6 +1059,9 @@ class Prototype
                 std::cerr << "주령 영역 이미지 로드 실패: " << i << std::endl;
         stagRealm.Load(L"Assets/Effects/Realms/waykeeper_sanctuary.png", lootLayout);
         stagPortrait.Load(L"Assets/Effects/stag_ultimate.png", lootLayout);
+        skeletonPortrait.Load(L"Assets/Effects/skeleton_ultimate.png", lootLayout);
+        skeletonGuardian.LoadGltf(L"Art/Blender/MobCollection/skeleton/r_guardian/guardian.glb",
+                                  nullptr, nullptr, nullptr, SkeletonSkill::Realm::GuardianHeight);
         for (int i = 0; i < 5; ++i)
         {
             stagSanctuaryTrees[i].Load(
@@ -1072,7 +1094,6 @@ class Prototype
         }
         levelOne.captureRules.Load();
         levelOne.LoadCombat();
-        WarmSignatureBones();
         world.Stream(camera, player, width, height);
     }
 

@@ -247,6 +247,8 @@ void Prototype::UpdateSimulation(float dt, bool sprint)
         {
             return;
         }
+        levelOne.guardedSpirit = SkeletonRProtects(spirit) ? selectedCompanion : -1;
+        levelOne.guardedSpiritDamageScale = SkeletonSkill::Realm::Protection;
         UpdateLabDefense(dt);
         UpdateOperationDefense(dt);
         UpdateFinalCombat(dt);
