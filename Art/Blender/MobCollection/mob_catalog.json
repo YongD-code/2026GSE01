@@ -480,7 +480,8 @@
         "turn_left": "MOB_SKELETON_TURN_LEFT",
         "turn_right": "MOB_SKELETON_TURN_RIGHT",
         "attack": "MOB_SKELETON_ATTACK",
-        "q_shards": "MOB_SKELETON_Q_SHARDS"
+        "q_shards": "MOB_SKELETON_Q_SHARDS",
+        "e_slide": "MOB_SKELETON_E_SLIDE"
       },
       "locomotion": {
         "walkStrideRatio": 0.3625,

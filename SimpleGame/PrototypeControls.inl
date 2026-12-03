@@ -48,6 +48,11 @@ static bool IsSkeletonW(const SkillEffect& effect)
     return effect.species == SpiritCatalog::Skeleton && effect.slot == 1;
 }
 
+static bool IsSkeletonE(const SkillEffect& effect)
+{
+    return effect.species == SpiritCatalog::Skeleton && effect.slot == 2;
+}
+
 static SignatureTuning SignatureSpec(int species, int slot)
 {
     // Q of the four original spirits, stag skills, and skeleton Q retain their authored paths.
@@ -59,6 +64,10 @@ static SignatureTuning SignatureSpec(int species, int slot)
                                               SkeletonSkill::Cage::Radius,
                                               SkeletonSkill::Cage::Damage,
                                               1};
+    static constexpr SignatureTuning slide = {SkeletonSkill::Slide::Ready,
+                                               SkeletonSkill::Slide::Travel,
+                                               SkeletonSkill::Slide::Cooldown,
+                                               SkeletonSkill::Slide::Reach, 0, 0, 1};
     static constexpr SignatureTuning rows[SpiritCatalog::Count][4] = {
         {none, {.24f, 1.4f, 9.f, 260, 105, 1.2f, 1}, {.16f, 1.8f, 11.f, 0, 0, 0, 1},
          {1.15f, 4.f, 40.f, 0, 180, .50f, 6}},
@@ -71,7 +80,7 @@ static SignatureTuning SignatureSpec(int species, int slot)
         {{.36f, .55f, 6.f, 155, 155, 2.05f, 1}, {.30f, 1.0f, 9.f, 0, 185, 1.15f, 1},
          {.16f, .40f, 11.f, 190, 55, 1.20f, 1}, {1.15f, 4.3f, 42.f, 0, 235, .62f, 6}},
         {none, none, none, none}, {none, none, none, none},
-        {none, cage, {.14f, .38f, 10.f, 210, 66, 1.15f, 1},
+        {none, cage, slide,
          {1.15f, 4.1f, 40.f, 245, 175, .56f, 6}}
     };
     return species >= 0 && species < SpiritCatalog::Count && slot >= 0 && slot < 4
@@ -631,7 +640,7 @@ const char* SkillName(int set, int slot, int species = -1) const
     }
     if (set == SpiritCatalog::SkeletonSkills)
     {
-        static const char* names[] = {"골편 사출", "늑골 감옥", "사각 침투", "백골의 묘역"};
+        static const char* names[] = {"골편 사출", "늑골 감옥", "골각쇄도", "백골의 묘역"};
         return names[slot];
     }
     if (set == SpiritCatalog::StagSkills)
@@ -694,7 +703,7 @@ const char* SkillDescription(int set, int slot, int species = -1) const
         static const char* descriptions[] = {
             "골편 3개를 전방 280 범위로 사출 · 피해 1.8배 · 일반 적 경직 / 5초",
             "지정 지점의 늑골을 닫아 피해 1.12배 · 일반 적 1.25초 결박 / 보스 둔화 / 재사용 9초",
-            "210 이내로 침투 · 착지 주변 피해, 후방이면 50% 추가 / 10초",
+            "커서 방향으로 최대 150 이동 · 미끄러지는 동안 피해 회피 / 재사용 10초",
             "컷인 후 묘역 전개 · 지정 범위에 6차례 골격 파동 / 40초"};
         return descriptions[slot];
     }
@@ -1093,6 +1102,7 @@ void CastSkill(int slot)
 #include "PrototypeStagR.inl"
 #include "PrototypeSkeletonQ.inl"
 #include "PrototypeSkeletonW.inl"
+#include "PrototypeSkeletonE.inl"
 #include "PrototypeSpiritSkills.inl"
 #include "PrototypeSpiritEffects.inl"
 #include "PrototypeSignatureSkills.inl"

@@ -186,6 +186,7 @@
     <ClInclude Include="SkeletonSkill.h" />
     <ClInclude Include="SkeletonRibMesh.h" />
     <ClInclude Include="PrototypeSkeletonW.inl" />
+    <ClInclude Include="PrototypeSkeletonE.inl" />
     <ClInclude Include="SkeletonShardMesh.h" />
     <ClInclude Include="PrototypeSkeletonQ.inl" />
     <ClInclude Include="PrototypeStagQ.inl" />

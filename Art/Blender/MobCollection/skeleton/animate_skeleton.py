@@ -17,6 +17,7 @@ CLIPS = {
     'turn_right': (14, False),
     'attack': (30, False),
     'q_shards': (24, False),
+    'e_slide': (15, False),
 }
 STRIDE = {'walk': 1.20, 'run': 1.92}
 
@@ -189,6 +190,20 @@ def pose(rig, clip, t, foot_correction):
         neck, jaw = -spine * .5, 3 + 18 * gather
         arms['R'] = (-14 * gather, 8 * gather, -8 * gather, -22 * gather)
         clothes, charm = -10 * gather, 12 * gather
+    elif clip == 'e_slide':
+        crouch = curve(t, (0,0), (.20,1), (.43,.92), (.73,1), (1,0))
+        drive = curve(t, (0,0), (.20,.38), (.40,1), (.65,.93), (.82,.44), (1,0))
+        hip_z = -.04 - .43 * crouch
+        hip_y = -.20 * drive
+        spine, chest = 24 * drive, 13 * drive
+        twist = -21 * drive
+        neck = -21 * drive
+        jaw = 3 + 9 * crouch
+        feet['L'] = (-.035 * crouch, -.34 * crouch, 0.)
+        feet['R'] = (.055 * crouch, .28 * crouch, .07 * drive)
+        arms['L'] = (31 * drive, -12 * crouch, -14 * drive, -24 * crouch)
+        arms['R'] = (-42 * drive, 11 * crouch, -12 * drive, -47 * crouch)
+        clothes, charm = 29 * drive, -21 * drive
     elif clip == 'cast':
         strength = curve(t, (0,0), (.33,1), (.55,.82), (.69,1), (.82,.55), (1,0))
         hip_z = -.04 - .09 * strength

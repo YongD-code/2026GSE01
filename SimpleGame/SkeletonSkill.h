@@ -42,6 +42,21 @@ inline WorldPoint At(WorldPoint center, WorldPoint aim, double x, double y)
 }
 } // namespace Cage
 
+namespace Slide
+{
+constexpr float Ready = 3.f / 24.f;
+constexpr float Travel = 8.f / 24.f;
+constexpr float Animation = 15.f / 24.f;
+constexpr float Cooldown = 10.f;
+constexpr float Reach = 150.f;
+constexpr float Fade = .48f;
+
+inline float Progress(float age)
+{
+    return Cage::Ease((age - Ready) / Travel);
+}
+} // namespace Slide
+
 inline float Progress(float age)
 {
     return (std::max)(0.f, (std::min)(1.f, (age - Charge) / Travel));

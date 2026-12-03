@@ -1118,6 +1118,41 @@ void Prototype::SynchronizeScene()
          });
     for (const auto& effect : skillEffects)
     {
+        if (IsSkeletonE(effect))
+        {
+            if (effect.passiveTriggered)
+            {
+                const auto origin = effect.origin;
+                const auto aim = SkeletonCageAim(effect);
+                const float age = effect.age;
+                const auto key = "effects/skeleton-slide/" + std::to_string(effect.id);
+                if (CharacterInView(origin, 100))
+                {
+                    bind(key + "/echo",
+                         "effects",
+                         origin,
+                         ActorLayer::World,
+                         [this, origin, aim, age](const Actor&)
+                         {
+                             DrawSkeletonSlideEcho(origin, aim, age);
+                         });
+                }
+                const auto endpoint = effect.position;
+                if (CharacterInView(endpoint, 160))
+                {
+                    bind(
+                        key + "/trail",
+                        "effects",
+                        endpoint,
+                        ActorLayer::Warning,
+                        [this, origin, aim, endpoint, trail = effect.visualTrail, age](const Actor&)
+                        {
+                            DrawSkeletonSlideTrail(origin, aim, endpoint, trail, age);
+                        });
+                }
+            }
+            continue;
+        }
         if (IsSkeletonW(effect))
         {
             const auto center = effect.target;

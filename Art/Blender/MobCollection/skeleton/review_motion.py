@@ -9,7 +9,7 @@ META = json.loads((HERE/'model.json').read_text(encoding='utf-8'))
 CLIPS = META['clips']
 LABELS = {'idle':'대기', 'walk':'걷기', 'run':'달리기', 'cast':'시전',
           'jump':'점프', 'turn_left':'좌회전', 'turn_right':'우회전', 'attack':'팔 휘두르기',
-          'q_shards':'골편 사출'}
+          'q_shards':'골편 사출', 'e_slide':'골각쇄도'}
 
 
 def render():
@@ -63,7 +63,8 @@ def compose():
     draw = ImageDraw.Draw(board)
     draw.text((23, 18), '해골형 주령 · 게임용 동작', font=title, fill=ivory)
     fractions = {'idle':.27, 'walk':.36, 'run':.40, 'cast':.35,
-                 'jump':.50, 'turn_left':.28, 'turn_right':.66, 'attack':.51, 'q_shards':.40}
+                 'jump':.50, 'turn_left':.28, 'turn_right':.66, 'attack':.51, 'q_shards':.40,
+                 'e_slide':.50}
     frames = {}
     for index, (key, clip) in enumerate(CLIPS.items()):
         paths = sorted((FRAMES/key).glob('*.png'))

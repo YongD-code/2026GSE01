@@ -34,9 +34,10 @@ void StartSignatureSkill(SkillEffect& effect)
     skillTimers[SpiritCatalog::Skills(effect.species)][effect.slot] = spec.cooldown;
     levelOne.skillCooldown = (std::max)(levelOne.skillCooldown, spec.cooldown);
     effect.position = effect.origin;
-    const float fade = IsSkeletonW(effect) ? SkeletonSkill::Cage::Fade
-                       : effect.slot == 3  ? .65f
-                                           : .32f;
+    const float fade = IsSkeletonW(effect)   ? SkeletonSkill::Cage::Fade
+                       : IsSkeletonE(effect) ? SkeletonSkill::Slide::Fade
+                       : effect.slot == 3    ? .65f
+                                             : .32f;
     effect.duration = spec.ready + spec.active + fade;
     effect.nextPulse = spec.ready + (SignatureDash(effect) ? spec.active : 0.f);
     spiritCastPose = spec.ready + (SignatureDash(effect) ? spec.active : .42f);
@@ -72,12 +73,29 @@ void UpdateSignatureSkill(SkillEffect& effect, float dt)
             effect.age = effect.duration;
             return;
         }
+        const bool slide = IsSkeletonE(effect);
+        if (slide && Distance(effect.origin, effect.target) < .01)
+        {
+            effect.age = effect.duration;
+            return;
+        }
         if (!effect.passiveTriggered)
         {
             effect.passiveTriggered = true;
-            levelOne.spiritInvulnerability = (std::max)(levelOne.spiritInvulnerability, spec.active + .15f);
+            if (!slide)
+            {
+                levelOne.spiritInvulnerability =
+                    (std::max)(levelOne.spiritInvulnerability, spec.active + .15f);
+            }
         }
-        const double t = (std::min)(1., double(elapsed / spec.active));
+        if (slide && elapsed < spec.active)
+        {
+            // Combat decrements the timer before resolving this frame's hits.
+            levelOne.spiritInvulnerability =
+                (std::max)(levelOne.spiritInvulnerability, dt + .00001f);
+        }
+        const double t = slide ? SkeletonSkill::Slide::Progress(effect.age)
+                               : (std::min)(1., double(elapsed / spec.active));
         const WorldPoint destination = {effect.origin.x + (effect.target.x - effect.origin.x) * t,
                                         effect.origin.y + (effect.target.y - effect.origin.y) * t};
         LevelOne::Move(spirit, {destination.x - spirit.x, destination.y - spirit.y}, blocked);
@@ -88,6 +106,15 @@ void UpdateSignatureSkill(SkillEffect& effect, float dt)
                 effect.visualTrail.erase(effect.visualTrail.begin());
             effect.visualTrail.push_back(spirit);
         }
+        if (slide)
+        {
+            effect.applied = effect.age >= effect.nextPulse;
+            return;
+        }
+    }
+    if (IsSkeletonE(effect))
+    {
+        return;
     }
     if (effect.species == SpiritCatalog::Pilgrim && effect.slot == 3)
     {
@@ -154,7 +181,7 @@ void UpdateSignatureSkill(SkillEffect& effect, float dt)
             hit = d <= spec.radius && ex * dx + ey * dy >= .45 * d * aimLength;
             source = effect.origin;
         }
-        else if (SignatureDash(effect) && effect.species != SpiritCatalog::Skeleton)
+        else if (SignatureDash(effect))
         {
             const double vx = effect.position.x - effect.origin.x, vy = effect.position.y - effect.origin.y;
             const double t = (std::max)(0., (std::min)(1.,
@@ -166,9 +193,6 @@ void UpdateSignatureSkill(SkillEffect& effect, float dt)
         if (!hit || !LevelOne::ClearLine(source, enemy.position, blocked))
             continue;
         float factor = spec.damage;
-        if (effect.species == SpiritCatalog::Skeleton && effect.slot == 2 &&
-            LevelOne::RearAttack(enemy, effect.position))
-            factor *= 1.5f;
         if (effect.species == SpiritCatalog::Saint && effect.slot == 3 && pulse == spec.pulses - 1)
             factor *= 1.5f;
         SkillHit(effect, enemy, factor, effect.slot == 0 || effect.slot == 2,
@@ -284,7 +308,7 @@ void DrawSignatureBone(WorldPoint at, int shard, float elevation, float scale, f
 void DrawSignatureSkill(const SkillEffect& effect)
 {
     // The rib cage owns its ground and world Actors.
-    if (IsSkeletonW(effect))
+    if (IsSkeletonW(effect) || IsSkeletonE(effect))
     {
         return;
     }

@@ -910,9 +910,12 @@ void Prototype::Wisp(int type, WorldPoint position, CharacterModel::State* state
             if (it->caster != selectedCompanion || it->species != type || !IsSignature(*it))
                 continue;
             const auto spec = SignatureSpec(type, it->slot);
-            const float motionTime = spec.ready + (SignatureDash(*it) ? spec.active : .42f);
+            const bool slide = IsSkeletonE(*it);
+            const float motionTime = slide ? SkeletonSkill::Slide::Animation
+                                           : spec.ready + (SignatureDash(*it) ? spec.active : .42f);
             if (it->age < motionTime &&
-                (it->age < spec.ready || SignatureDash(*it) || !companionAnimation.moving))
+                (it->age < spec.ready || (SignatureDash(*it) && (!slide || !it->applied)) ||
+                 !companionAnimation.moving))
             {
                 castProgress = (std::min)(1.f, it->age / motionTime);
                 action = (SignatureDash(*it) || it->slot == 0 ||
@@ -929,6 +932,21 @@ void Prototype::Wisp(int type, WorldPoint position, CharacterModel::State* state
                     signatureAim = {signatureAim.x / length, signatureAim.y / length};
                     if (action == CharacterModel::Motion::Attack || IsSkeletonW(*it))
                         attackAim = &signatureAim;
+                }
+                if (slide && UsingSpiritModel(type) &&
+                    DrawKeyedModel(spiritMeshes[type],
+                                   p,
+                                   SpiritCatalog::Get(type).size,
+                                   animation,
+                                   Color(1, 1, 1),
+                                   CharacterModel::Motion::Run,
+                                   castProgress,
+                                   state,
+                                   nullptr,
+                                   "MOB_SKELETON_E_SLIDE",
+                                   attackAim))
+                {
+                    return;
                 }
             }
             else if (companionAnimation.moving)

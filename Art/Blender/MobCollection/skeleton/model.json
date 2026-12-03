@@ -107,6 +107,14 @@
       "seconds": 1.0,
       "loop": false,
       "rootMotion": false
+    },
+    "e_slide": {
+      "action": "MOB_SKELETON_E_SLIDE",
+      "firstFrame": 1,
+      "lastFrame": 16,
+      "seconds": 0.625,
+      "loop": false,
+      "rootMotion": false
     }
   },
   "triangles": 8090,
