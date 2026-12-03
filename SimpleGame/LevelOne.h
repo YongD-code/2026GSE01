@@ -659,6 +659,18 @@ class LevelOne
         return nullptr;
     }
 
+    const Enemy* ActiveStoryEnemy(int id) const
+    {
+        for (const auto& enemy : enemies)
+        {
+            if (enemy.boss == id && enemy.health > 0)
+            {
+                return &enemy;
+            }
+        }
+        return nullptr;
+    }
+
     Enemy* EnsureAdvancedRemnant(int id, WorldPoint at)
     {
         if (!StoryEncounter::AdvancedCapture(id) || !resolvedBosses.count(id) ||
